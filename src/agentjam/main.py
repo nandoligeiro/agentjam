@@ -1,4 +1,6 @@
 import os
+from agentjam.adapters.policy_config import governed_provider
+from agentjam.modules.governance.public import ExecutionBlocked
 from agentjam.adapters.http_security import LocalApiSecurity, configured_token
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException
@@ -36,6 +38,7 @@ def create_app(path: str | None = None):
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
     provider_name, provider = configured_provider(distribution)
     context, provider = configured_context(store, provider, distribution)
+    provider = governed_provider(provider_name, provider)
     app.include_router(context_router(store, context))
     service = TaskService(store, store, provider)
     app.include_router(runtime_router(Runtime(store, SQLiteRuntimeStore(store), provider)))
@@ -65,6 +68,8 @@ def create_app(path: str | None = None):
     def run_task(agent_id: str, data: TaskInput):
         try:
             return service.run(agent_id, data.prompt)
+        except ExecutionBlocked as exc:
+            raise HTTPException(403, str(exc)) from None
         except ProviderError:
             raise HTTPException(502, "Agent provider execution failed")
         except LookupError:
