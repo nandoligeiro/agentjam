@@ -1,4 +1,5 @@
 import os
+from agentjam.adapters.http_security import LocalApiSecurity, configured_token
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -30,7 +31,8 @@ class TaskInput(BaseModel):
 
 def create_app(path: str | None = None):
     distribution = configured_distribution()
-    app = FastAPI(title=distribution.spec.branding.name, version="0.1.0.dev0")
+    app = FastAPI(title=distribution.spec.branding.name, version="0.1.0.dev0", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(LocalApiSecurity, token=configured_token())
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
     provider_name, provider = configured_provider(distribution)
     context, provider = configured_context(store, provider, distribution)

@@ -18,7 +18,7 @@ def test_mock_and_history(tmp_path,monkeypatch):
     assert registry.run("mock.alarm-count").status=="clear"
     with pytest.raises(LookupError):
         registry.run("aws.cloudwatch.alarm-count")
-    with TestClient(create_app(path)) as client:
+    with TestClient(create_app(path), base_url="http://127.0.0.1:8000", headers={"Authorization":"Bearer test_only_operator_token_0123456789abcdef"}) as client:
         assert client.get("/tools/observations").json()[0]["alarm_count"]==0
         assert client.post("/tools/observations").status_code==405
 

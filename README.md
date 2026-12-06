@@ -9,10 +9,11 @@ Early walking skeleton: persistent agents and task history, manual execution thr
 ## Run
 ```sh
 uv sync --extra dev
+export AGENTJAM_API_TOKEN="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uv run uvicorn agentjam.main:app --host 127.0.0.1 --port 8000
 uv run pytest
 ```
-Open http://127.0.0.1:8000/docs. Create an agent, then submit a task. Results are simulated by default. The database defaults to `agentjam.db`.
+API requests require an Authorization: Bearer token. Interactive API docs are disabled. Keep the generated token private; enter it in the web workspace unlock screen (or use an authenticated HTTP client). If unset, API access is locked. Restart the API to rotate the token. See [ADR 0011](docs/adr/0011-local-api-security.md). Create an agent, then submit a task. Results are simulated by default. The database defaults to `agentjam.db`.
 
 ## Web workspace
 
@@ -24,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Create an agent and run tasks. The timeline displays persisted independent task results, not conversational context. Mock remains the default. Node.js 22 recommended. Run `npm test` and `npm run build` for checks. Development and preview are loopback-only; do not expose the unauthenticated API or UI.
+Open http://127.0.0.1:5173 and unlock with the configured operator token. Create an agent and run tasks. The timeline displays persisted independent task results, not conversational context. Mock remains the default. Node.js 22 recommended. Run `npm test` and `npm run build` for checks. Development and preview are loopback-only; do not expose the local API or UI.
 
 ## Workspace design system
 
@@ -57,7 +58,7 @@ export AGENTJAM_SKILLS_PATHS=/absolute/path/to/skills
 Multiple roots use the OS path separator (colon on POSIX, semicolon on Windows). Keep root order identical for API and worker. Select up to eight discovered SKILL.md files and add memory notes in the Context tab. Both manual and background execution use selected skills and ten most recent notes at execution time. Context budget is 48,000 serialized characters. Missing skills or oversized context fail closed. No automatic learning or script execution. Never store secrets; configured provider may receive context and previous results may retain it. See [ADR 0004](docs/adr/0004-skills-memory.md).
 
 ## Experimental ACP provider (POSIX shell)
-Only use in an isolated disposable environment. The child process is not sandboxed. Do not expose this unauthenticated API to a network or connect sensitive repositories.
+Only use in an isolated disposable environment. The child process is not sandboxed. Do not expose this local API to a network or connect sensitive repositories.
 
 ```sh
 export AGENTJAM_PROVIDER=acp
