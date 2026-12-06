@@ -71,6 +71,12 @@ Replace the example UUID with an existing agent ID. Supported decisions: `allow`
 
 The API and background worker append provider decisions and invocation outcomes to the shared SQLite database. The authenticated `GET /governance/audit?limit=100` endpoint and Operations workspace expose the latest events. Events contain agent, execution correlation ID, capability, source, policy fingerprint, decision, outcome and timestamp; no prompts, credentials, results or exception text. A failed initial audit write prevents invocation; a terminal audit failure cannot undo effects. A started event without a terminal event has an unknown outcome. This is not tamper-evident storage or complete security auditing. Retention and reconciliation remain future work. See [ADR 0013](docs/adr/0013-structured-execution-audit.md).
 
+## Credential boundaries (experimental)
+
+Trusted future integration adapters can resolve explicit `AGENTJAM_SECRET_*` references through the environment resolver at use time. Secret values have redacted string representations; no retrieval endpoint or model-context injection exists. The resolver is not a vault and no current collector uses it.
+
+ACP and AWS CLI subprocesses inherit only a small runtime environment allowlist (including home and configuration directories); arbitrary tokens, proxy variables and SDK credentials are not forwarded. Use an approved existing local CLI session/profile, not environment-token login. Some CLI setups may require future explicit configuration support. AWS IAM Identity Center remains operator-managed. This is not filesystem or process isolation; never run against sensitive resources. See [ADR 0014](docs/adr/0014-credential-boundaries.md).
+
 ## Experimental ACP provider (POSIX shell)
 Only use in an isolated disposable environment. The child process is not sandboxed. Do not expose this local API to a network or connect sensitive repositories.
 
