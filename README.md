@@ -1,6 +1,8 @@
 # AgentJam
 Local-first modular workspace for persistent AI agents.
 
+**Build. Run. Observe. Govern.** See the [product vision](PRODUCT_VISION.md) and [extensibility ADR](docs/adr/0010-platform-extensibility.md). Predictive AIOps is an optional specialization, not a mandatory part of the platform.
+
 ## Status
 Early walking skeleton: persistent agents and task history, manual execution through a mock provider. An experimental ACP v1 adapter is available. An initial web workspace and durable background runtime are available. Real isolation is not implemented. Do not connect sensitive repositories.
 
