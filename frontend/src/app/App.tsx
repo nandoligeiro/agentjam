@@ -17,9 +17,17 @@ const community:Distribution={name:"community",branding:{name:"AgentJam",tagline
 export function App(){
   const [token,setToken]=useState("");
   const [unlocked,setUnlocked]=useState(false);
-  function unlock(e:FormEvent){e.preventDefault();setOperatorToken(token.trim());setToken("");setUnlocked(true);}
+  const [checking,setChecking]=useState(false);
+  const [accessError,setAccessError]=useState("");
+  async function unlock(e:FormEvent){
+    e.preventDefault();if(checking)return;setChecking(true);setAccessError("");
+    setOperatorToken(token.trim());setToken("");
+    try{await request<{status:string}>("/health");setUnlocked(true);}
+    catch(e){setOperatorToken("");setAccessError(errorMessage(e));}
+    finally{setChecking(false);}
+  }
   function lock(){setOperatorToken("");setUnlocked(false);}
-  if(!unlocked)return <main className="runtime-panel" style={{maxWidth:520,margin:"10vh auto"}}><span className="eyebrow">AgentJam / Local access</span><h2>Unlock workspace</h2><p>Enter the operator token configured on the API. It stays in memory until reload or lock.</p><form onSubmit={unlock}><label>Operator token<input type="password" autoComplete="off" required minLength={32} maxLength={256} value={token} onChange={e=>setToken(e.target.value)}/></label><button className="primary-button">Unlock</button></form></main>;
+  if(!unlocked)return <main className="runtime-panel" style={{maxWidth:520,margin:"10vh auto"}}><span className="eyebrow">AgentJam / Local access</span><h2>Unlock workspace</h2><p>Enter the operator token configured on the API. It stays in memory until reload or lock.</p>{accessError&&<p className="error" role="alert">{accessError}</p>}<form onSubmit={unlock}><label>Operator token<input disabled={checking} type="password" autoComplete="off" required minLength={32} maxLength={256} value={token} onChange={e=>setToken(e.target.value)}/></label><button className="primary-button" disabled={checking}>{checking?"Checking…":"Unlock"}</button></form></main>;
   return <Workspace onLock={lock}/>;
 }
 function Workspace({onLock}:{onLock:()=>void}){
