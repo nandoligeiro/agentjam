@@ -1,0 +1,41 @@
+import {useEffect,useState} from "react";
+import {request,errorMessage} from "../../shared/api";
+import {listJobs,listSchedules,type Job,type Schedule} from "../runtime/api";
+import type {Agent} from "../agents/api";
+import {Status,jobTone} from "../../shared/ui/Status";
+
+type Observation={id:string;tool_id:string;observed_at:number;status:"clear"|"attention"|"error";alarm_count:number|null;error:string|null};
+type Snapshot={jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
+export function OperationsPanel({agents,provider}:{agents:Agent[];provider:string}){
+ const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
+ const [error,setError]=useState("");
+ const [revision,setRevision]=useState(0);
+ useEffect(()=>{
+  let active=true;let timer:ReturnType<typeof setTimeout>;
+  setSnapshot(null);setError("");
+  async function refresh(){
+   try{
+    const [observations,groups]=await Promise.all([request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
+    if(active){setSnapshot({observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
+   }catch(e){if(active)setError(errorMessage(e));}
+   finally{if(active)timer=setTimeout(refresh,10000);}
+  }
+  void refresh();return()=>{active=false;clearTimeout(timer);};
+ },[agents,revision]);
+ const metrics=snapshot?[["Queued",snapshot.jobs.filter(j=>j.status==="queued").length],["Running",snapshot.jobs.filter(j=>j.status==="running").length],["Failed / interrupted",snapshot.jobs.filter(j=>j.status==="failed"||j.status==="interrupted").length],["Enabled schedules",snapshot.schedules.filter(s=>s.enabled).length],["Tool observations",snapshot.observations.length]]:null;
+ const names=new Map(agents.map(a=>[a.id,a.name]));
+ return <section className="runtime-panel operations-panel" aria-label="Operations overview">
+  <div className="operations-heading"><div><span className="eyebrow">Control center / Operations</span><h2>Operations overview</h2><p>Monitor background agents and independent tool observations across the workspace.</p></div><button onClick={()=>setRevision(v=>v+1)}>Refresh</button></div>
+  <p role="status">{error?"Refresh failed — data may be stale.":snapshot?"Last successful refresh: "+new Date(snapshot.at).toLocaleTimeString():"Loading operational data…"} · Refresh every 10s</p>
+  {error&&<p role="alert" className="error">{error}</p>}
+  <div className="operations-metrics"><article><small>Registered agents</small><strong>{agents.length}</strong></article>{(metrics??["Queued","Running","Failed / interrupted","Enabled schedules","Tool observations"].map(label=>[label,"—"])).map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</div>
+  <div className="operations-streams"><article className="runtime-item"><span className="eyebrow">Inference execution</span><h3>Agent runtime</h3><Status tone="neutral">Provider: {provider}</Status><p>Queued and scheduled jobs require a separate worker. Job state is not a worker heartbeat.</p></article><article className="runtime-item"><span className="eyebrow">Independent execution</span><h3>Deterministic tools</h3><Status tone="neutral">No LLM required</Status><p>Observations are collected by a separate tool worker. Zero alarms does not prove resource health.</p></article></div>
+  <h3>Independent tool observations</h3><p>Latest 100 records across configured tools. Account and region provenance are not available.</p>
+  {snapshot&&snapshot.observations.length===0&&<p>No observations collected yet.</p>}
+  <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Tool</th><th>Observed at</th><th>State</th><th>Alarms</th><th>Error</th></tr></thead><tbody>{snapshot?.observations.map(o=><tr key={o.id}><td>{o.tool_id}</td><td>{new Date(o.observed_at*1000).toLocaleString()}</td><td><Status tone={o.status==="error"?"danger":o.status==="attention"?"warning":"success"}>{o.status}</Status></td><td>{o.alarm_count??"—"}</td><td>{o.error??"—"}</td></tr>)}</tbody></table></div>
+  <h3>Background jobs</h3><p>Recent by due time; due time is not the completion timestamp.</p>
+  {snapshot&&snapshot.jobs.length===0&&<p>No background jobs.</p>}
+  <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Agent</th><th>Job</th><th>Status</th><th>Due</th></tr></thead><tbody>{snapshot&&[...snapshot.jobs].sort((a,b)=>b.due_at-a.due_at).slice(0,30).map(j=><tr key={j.id}><td>{names.get(j.agent_id)??j.agent_id}</td><td>{j.id}</td><td><Status tone={jobTone(j.status)}>{j.status}</Status></td><td>{new Date(j.due_at*1000).toLocaleString()}</td></tr>)}</tbody></table></div>
+  <p className="muted">Operational snapshot only. Worker liveness, traces, latency, inference costs and autonomous escalation are not yet instrumented.</p>
+ </section>;
+}
