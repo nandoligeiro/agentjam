@@ -1,5 +1,5 @@
-import os
 """Minimal ACP v1 stdio adapter. No shell or client-side tool execution."""
+import os
 import asyncio
 import json
 from pathlib import Path
