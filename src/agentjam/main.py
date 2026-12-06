@@ -1,9 +1,10 @@
 import os
 from agentjam.adapters.policy_config import governed_provider
-from agentjam.modules.governance.public import ExecutionBlocked
+from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
+from agentjam.adapters.audit_sqlite import SQLiteAuditStore
 from agentjam.adapters.http_security import LocalApiSecurity, configured_token
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import TaskService
@@ -38,13 +39,18 @@ def create_app(path: str | None = None):
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
     provider_name, provider = configured_provider(distribution)
     context, provider = configured_context(store, provider, distribution)
-    provider = governed_provider(provider_name, provider)
+    audit = SQLiteAuditStore(store)
+    provider = governed_provider(provider_name, provider, audit, "api")
     app.include_router(context_router(store, context))
     service = TaskService(store, store, provider)
     app.include_router(runtime_router(Runtime(store, SQLiteRuntimeStore(store), provider)))
     app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
 
     app.include_router(tools_router(SQLiteObservationStore(store)))
+
+    @app.get("/governance/audit")
+    def audit_events(limit: int = Query(100, ge=1, le=100)):
+        return audit.recent(limit)
 
     @app.get("/distribution")
     def distribution_info():
@@ -68,6 +74,8 @@ def create_app(path: str | None = None):
     def run_task(agent_id: str, data: TaskInput):
         try:
             return service.run(agent_id, data.prompt)
+        except AuditUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
         except ExecutionBlocked as exc:
             raise HTTPException(403, str(exc)) from None
         except ProviderError:

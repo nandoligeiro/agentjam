@@ -36,8 +36,8 @@ def configured_policy():
     # Explicit policy replaces the mock compatibility baseline.
     return Policy(MappingProxyType(rules), MappingProxyType({}))
 
-def governed_provider(name, provider):
+def governed_provider(name, provider, audit=None, source="direct"):
     capability = "provider." + name + ".execute"
     if capability not in CAPABILITIES:
         raise ValueError("Unknown provider capability")
-    return GovernedProvider(provider, configured_policy(), capability)
+    return GovernedProvider(provider, configured_policy(), capability, audit, source)
