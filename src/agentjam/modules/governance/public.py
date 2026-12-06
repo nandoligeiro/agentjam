@@ -46,8 +46,16 @@ class GovernedProvider:
         self.policy_version = policy.version()
 
     def execute(self, agent: Agent, prompt: str) -> str:
+        return self._execute(agent, prompt, str(uuid4()))
+
+    def execute_approved(self, agent: Agent, prompt: str, approval_id: str, consume) -> str:
+        # Only the trusted manual approval service supplies the atomic consume callback.
+        if self.source != "api.approval":
+            raise ExecutionBlocked(Decision.DENY)
+        return self._execute(agent, prompt, approval_id, consume)
+
+    def _execute(self, agent: Agent, prompt: str, execution_id: str, consume=None) -> str:
         decision = self.policy.decide(agent.id, self.capability)
-        execution_id = str(uuid4())
 
         def record(outcome: str):
             if self.audit is not None:
@@ -58,7 +66,11 @@ class GovernedProvider:
                 except Exception:
                     raise AuditUnavailable("Execution audit unavailable") from None
 
-        if decision is not Decision.ALLOW:
+        if consume is not None:
+            if decision is not Decision.REQUIRE_APPROVAL or not consume():
+                record("blocked")
+                raise ExecutionBlocked(decision if decision is not Decision.ALLOW else Decision.DENY)
+        elif decision is not Decision.ALLOW:
             record("blocked")
             raise ExecutionBlocked(decision)
         record("started")
