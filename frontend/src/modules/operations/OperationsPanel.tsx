@@ -3,21 +3,22 @@ import {request,errorMessage} from "../../shared/api";
 import {listJobs,listSchedules,type Job,type Schedule} from "../runtime/api";
 import type {Agent} from "../agents/api";
 import {Status,jobTone} from "../../shared/ui/Status";
+import {ApprovalPanel,type Approval} from "./ApprovalPanel";
 
 type Observation={id:string;tool_id:string;observed_at:number;status:"clear"|"attention"|"error";alarm_count:number|null;error:string|null};
 type AuditEvent={id:string;execution_id:string;agent_id:string;capability:string;source:string;policy_version:string;decision:string;outcome:string;occurred_at:number};
-type Snapshot={audit:AuditEvent[];jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
+type Snapshot={approvals:Approval[];audit:AuditEvent[];jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
 export function OperationsPanel({agents,provider}:{agents:Agent[];provider:string}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [error,setError]=useState("");
  const [revision,setRevision]=useState(0);
  useEffect(()=>{
   let active=true;let timer:ReturnType<typeof setTimeout>;
-  setSnapshot(null);setError("");
+  setError("");
   async function refresh(){
    try{
-    const [audit,observations,groups]=await Promise.all([request<AuditEvent[]>("/governance/audit"),request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
-    if(active){setSnapshot({audit,observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
+    const [approvals,audit,observations,groups]=await Promise.all([request<Approval[]>("/governance/approvals"),request<AuditEvent[]>("/governance/audit"),request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
+    if(active){setSnapshot({approvals,audit,observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
    }catch(e){if(active)setError(errorMessage(e));}
    finally{if(active)timer=setTimeout(refresh,10000);}
   }
@@ -34,6 +35,7 @@ export function OperationsPanel({agents,provider}:{agents:Agent[];provider:strin
   <h3>Independent tool observations</h3><p>Latest 100 records across configured tools. Account and region provenance are not available.</p>
   {snapshot&&snapshot.observations.length===0&&<p>No observations collected yet.</p>}
   <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Tool</th><th>Observed at</th><th>State</th><th>Alarms</th><th>Error</th></tr></thead><tbody>{snapshot?.observations.map(o=><tr key={o.id}><td>{o.tool_id}</td><td>{new Date(o.observed_at*1000).toLocaleString()}</td><td><Status tone={o.status==="error"?"danger":o.status==="attention"?"warning":"success"}>{o.status}</Status></td><td>{o.alarm_count??"—"}</td><td>{o.error??"—"}</td></tr>)}</tbody></table></div>
+  {snapshot&&<ApprovalPanel approvals={snapshot.approvals} names={names} onChanged={()=>setRevision(v=>v+1)}/>}
   <h3>Execution audit</h3><p>Latest 100 provider audit events. Started without a terminal event does not establish whether execution completed.</p>
   {snapshot&&snapshot.audit.length===0&&<p>No audit events yet.</p>}
   <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Time</th><th>Agent</th><th>Capability</th><th>Source</th><th>Decision</th><th>Outcome</th><th>Execution</th><th>Policy version</th></tr></thead><tbody>{snapshot?.audit.map(a=><tr key={a.id}><td>{new Date(a.occurred_at*1000).toLocaleString()}</td><td>{names.get(a.agent_id)??a.agent_id}</td><td>{a.capability}</td><td>{a.source}</td><td><Status tone={a.decision==="allow"?"success":a.decision==="deny"?"danger":"warning"}>{a.decision}</Status></td><td>{a.outcome}</td><td>{a.execution_id}</td><td title={a.policy_version}>{a.policy_version.slice(0,12)}</td></tr>)}</tbody></table></div>
