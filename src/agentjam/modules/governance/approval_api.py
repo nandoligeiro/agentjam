@@ -1,5 +1,6 @@
 """Authenticated operator approval routes (HTTP boundary enforced by main app)."""
 from fastapi import APIRouter, HTTPException
+from agentjam.modules.governance.budget import BudgetExceeded, BudgetUnavailable
 from pydantic import BaseModel, Field
 from agentjam.modules.governance.approvals import ApprovalConflict
 from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
@@ -22,7 +23,9 @@ def approval_router(service):
             raise HTTPException(409,str(exc)) from None
         except ExecutionBlocked as exc:
             raise HTTPException(403,str(exc)) from None
-        except AuditUnavailable as exc:
+        except BudgetExceeded as exc:
+            raise HTTPException(429,str(exc)) from None
+        except (AuditUnavailable, BudgetUnavailable) as exc:
             raise HTTPException(503,str(exc)) from None
         except LookupError:
             raise HTTPException(404,"Agent or approval not found") from None
