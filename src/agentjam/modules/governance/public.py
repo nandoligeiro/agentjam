@@ -2,6 +2,11 @@
 from dataclasses import dataclass
 from enum import Enum
 from typing import Mapping
+import hashlib
+import json
+import time
+from uuid import uuid4
+from agentjam.modules.governance.audit import AuditEvent, AuditRepository
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import Provider
 
@@ -25,12 +30,42 @@ class Policy:
             capability, self.defaults.get(capability, Decision.DENY)
         )
 
+    def version(self) -> str:
+        payload = {"rules": {agent: {key: value.value for key,value in rules.items()} for agent,rules in self.rules.items()},
+                   "defaults": {key: value.value for key,value in self.defaults.items()}}
+        return hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+class AuditUnavailable(RuntimeError):
+    pass
+
 class GovernedProvider:
-    def __init__(self, provider: Provider, policy: Policy, capability: str):
+    def __init__(self, provider: Provider, policy: Policy, capability: str,
+                 audit: AuditRepository | None = None, source: str = "direct"):
         self.provider, self.policy, self.capability = provider, policy, capability
+        self.audit, self.source = audit, source
+        self.policy_version = policy.version()
 
     def execute(self, agent: Agent, prompt: str) -> str:
         decision = self.policy.decide(agent.id, self.capability)
+        execution_id = str(uuid4())
+
+        def record(outcome: str):
+            if self.audit is not None:
+                try:
+                    self.audit.append(AuditEvent(str(uuid4()), execution_id, agent.id,
+                        self.capability, self.source, self.policy_version, decision.value,
+                        outcome, time.time()))
+                except Exception:
+                    raise AuditUnavailable("Execution audit unavailable") from None
+
         if decision is not Decision.ALLOW:
+            record("blocked")
             raise ExecutionBlocked(decision)
-        return self.provider.execute(agent, prompt)
+        record("started")
+        try:
+            result = self.provider.execute(agent, prompt)
+        except Exception:
+            record("failed")
+            raise
+        record("succeeded")
+        return result
