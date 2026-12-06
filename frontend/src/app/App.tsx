@@ -1,11 +1,11 @@
-import {useEffect,useState,type CSSProperties} from "react";
+import {useEffect,useState,type CSSProperties,type FormEvent} from "react";
 import {AgentSidebar} from "../modules/agents/AgentSidebar";
 import {listAgents,type Agent} from "../modules/agents/api";
 import {RuntimePanel} from "../modules/runtime/RuntimePanel";
 import {ContextPanel} from "../modules/context/ContextPanel";
 import {TeamPanel} from "../modules/orchestration/TeamPanel";
 import {TaskWorkspace} from "../modules/tasks/TaskWorkspace";
-import {request,errorMessage} from "../shared/api";
+import {request,errorMessage,setOperatorToken} from "../shared/api";
 import {Icon,type IconName} from "../shared/ui/Icon";
 import {Status} from "../shared/ui/Status";
 import {accentTokens} from "../shared/ui/theme";
@@ -15,6 +15,14 @@ const tabs: {id:IconName & ("tasks"|"runtime"|"context"|"team");label:string}[]=
 type Distribution = {name:string;branding:{name:string;tagline:string;initials:string;primaryColor:string}};
 const community:Distribution={name:"community",branding:{name:"AgentJam",tagline:"Open Agent Workspace",initials:"AJ",primaryColor:"#ff8a35"}};
 export function App(){
+  const [token,setToken]=useState("");
+  const [unlocked,setUnlocked]=useState(false);
+  function unlock(e:FormEvent){e.preventDefault();setOperatorToken(token.trim());setToken("");setUnlocked(true);}
+  function lock(){setOperatorToken("");setUnlocked(false);}
+  if(!unlocked)return <main className="runtime-panel" style={{maxWidth:520,margin:"10vh auto"}}><span className="eyebrow">AgentJam / Local access</span><h2>Unlock workspace</h2><p>Enter the operator token configured on the API. It stays in memory until reload or lock.</p><form onSubmit={unlock}><label>Operator token<input type="password" autoComplete="off" required minLength={32} maxLength={256} value={token} onChange={e=>setToken(e.target.value)}/></label><button className="primary-button">Unlock</button></form></main>;
+  return <Workspace onLock={lock}/>;
+}
+function Workspace({onLock}:{onLock:()=>void}){
   const [distribution,setDistribution]=useState<Distribution>(community);
   const [agents,setAgents]=useState<Agent[]>([]);
   const [selected,setSelected]=useState<string|null>(null);
@@ -35,7 +43,7 @@ export function App(){
   return <div className="shell" style={accentTokens(distribution.branding.primaryColor) as CSSProperties}>
     <AgentSidebar branding={distribution.branding} edition={distribution.name} agents={agents} selected={selected} onSelect={id=>{if(!busy){setSelected(id);setView(v=>v==="operations"?"tasks":v)}}} onCreated={a=>{setAgents(old=>[...old,a]);if(!busy){setSelected(a.id);setView("tasks")}}}/>
     <div className="content">
-      <header className="statusbar"><div className="breadcrumbs"><span>Workspace</span><span aria-hidden="true">/</span><strong>{view==="operations"?"Operations":agent?.name??"Agents"}</strong></div><div className="header-actions"><Status tone={error?"danger":loading?"neutral":provider==="mock"?"neutral":"info"}>{loading?"Connecting…":error?"API unavailable":provider==="mock"?"Mock mode":"Provider: "+provider}</Status><button className="icon-button" aria-label="Toggle agent details" aria-pressed={inspector} disabled={!agent||busy||view==="operations"} onClick={()=>setInspector(v=>!v)}><Icon name="panel"/></button></div></header>
+      <header className="statusbar"><div className="breadcrumbs"><span>Workspace</span><span aria-hidden="true">/</span><strong>{view==="operations"?"Operations":agent?.name??"Agents"}</strong></div><div className="header-actions"><button disabled={busy} onClick={onLock}>Lock</button><Status tone={error?"danger":loading?"neutral":provider==="mock"?"neutral":"info"}>{loading?"Connecting…":error?"API unavailable":provider==="mock"?"Mock mode":"Provider: "+provider}</Status><button className="icon-button" aria-label="Toggle agent details" aria-pressed={inspector} disabled={!agent||busy||view==="operations"} onClick={()=>setInspector(v=>!v)}><Icon name="panel"/></button></div></header>
       <nav className="view-tabs" aria-label="Workspace views"><button disabled={busy} aria-pressed={view==="operations"} onClick={()=>setView("operations")}>Operations</button>{tabs.map(tab=><button key={tab.id} disabled={busy} aria-pressed={view===tab.id} onClick={()=>setView(tab.id)}><Icon name={tab.id} size={17}/>{tab.label}</button>)}</nav>
       <div className={"workspace-body"+(inspector&&agent&&!error&&!loading&&view!=="operations"?" with-inspector":"")}><div className="main-pane">
       {error?<div className="empty" role="alert"><h2>Cannot connect to workspace</h2><p>{error}</p><button onClick={()=>setRetry(v=>v+1)}>Retry</button></div>:loading?<div className="empty">Loading workspace…</div>:view==="operations"?<OperationsPanel agents={agents} provider={provider}/>:agent?(view==="team"?<TeamPanel key={agent.id} agent={agent} agents={agents}/>:view==="context"?<ContextPanel key={agent.id} agentId={agent.id}/>:view==="runtime"?<RuntimePanel key={agent.id} agentId={agent.id}/>:<TaskWorkspace key={agent.id} agent={agent} provider={provider} busy={busy} onBusy={setBusy}/>):<div className="empty"><span className="empty-icon"><Icon name="bot" size={30}/></span><h1>Your AI workspace</h1><p>Create an agent using the sidebar to run your first task.</p></div>}
