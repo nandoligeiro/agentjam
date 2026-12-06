@@ -1,6 +1,7 @@
 """Foreground worker; run under an approved service supervisor for persistence."""
 import logging
 from agentjam.adapters.policy_config import governed_provider
+from agentjam.adapters.audit_sqlite import SQLiteAuditStore
 import math
 import os
 import signal
@@ -25,7 +26,7 @@ def main():
         raise ValueError("Worker provider timeout must be between 0 and 3600 seconds")
     store = SQLiteStore(os.getenv("AGENTJAM_DB", "agentjam.db"))
     _, provider = configured_context(store, provider, distribution)
-    provider = governed_provider(name, provider)
+    provider = governed_provider(name, provider, SQLiteAuditStore(store), "worker")
     runtime = Runtime(store, SQLiteRuntimeStore(store), provider)
     stop = Event()
     def shutdown(*_):
