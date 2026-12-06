@@ -26,7 +26,11 @@ Open http://127.0.0.1:5173. Create an agent and run tasks. The timeline displays
 
 ## Workspace design system
 
-Graphite surfaces, restrained distribution-aware accent colors, semantic execution states, searchable agents, and an optional agent inspector. The frontend uses locally available fonts and reusable UI primitives without external font requests. See [ADR 0007](docs/adr/0007-workspace-design-system.md).
+Black and graphite surfaces, orange community accent and distribution-aware colors, semantic execution states, searchable agents, and an optional agent inspector. The frontend uses locally available fonts and reusable UI primitives without external font requests. See [ADR 0007](docs/adr/0007-workspace-design-system.md).
+
+## Operations overview
+
+The default workspace view aggregates persisted background jobs and schedules across agents and the latest 100 independent tool observations. It works without selecting an agent, refreshes every 10 seconds and reports failed refreshes. Counts reflect returned records, not worker liveness or service health. No inference is invoked by the dashboard. Tracing, cost metrics, heartbeats and autonomous escalation remain future work. Existing agent tabs remain available.
 
 ## Always-on runtime (experimental)
 
