@@ -12,7 +12,7 @@ class Branding(StrictModel):
     name: str = Field(min_length=1,max_length=80)
     tagline: str = Field(default="Open Agent Workspace",max_length=120)
     initials: str = Field(default="AJ",min_length=1,max_length=4)
-    primaryColor: str = Field(default="#5eead4",pattern=r"^#[0-9a-fA-F]{6}$")
+    primaryColor: str = Field(default="#ff8a35",pattern=r"^#[0-9a-fA-F]{6}$")
 
 class ProviderDefaults(StrictModel):
     type: Literal["mock","acp"] = "mock"
