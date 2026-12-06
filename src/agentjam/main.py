@@ -2,6 +2,10 @@ import os
 from agentjam.adapters.policy_config import governed_provider
 from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
 from agentjam.adapters.audit_sqlite import SQLiteAuditStore
+from agentjam.adapters.approval_sqlite import SQLiteApprovalStore
+from agentjam.modules.governance.approvals import ManualApprovals
+from agentjam.modules.governance.approval_api import approval_router
+from agentjam.modules.governance.public import GovernedProvider
 from agentjam.adapters.http_security import LocalApiSecurity, configured_token
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Query
@@ -37,10 +41,12 @@ def create_app(path: str | None = None):
     app = FastAPI(title=distribution.spec.branding.name, version="0.1.0.dev0", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(LocalApiSecurity, token=configured_token())
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
-    provider_name, provider = configured_provider(distribution)
-    context, provider = configured_context(store, provider, distribution)
+    provider_name, raw_provider = configured_provider(distribution)
+    context, provider = configured_context(store, raw_provider, distribution)
     audit = SQLiteAuditStore(store)
     provider = governed_provider(provider_name, provider, audit, "api")
+    approved_provider = GovernedProvider(raw_provider, provider.policy, provider.capability, audit, "api.approval")
+    app.include_router(approval_router(ManualApprovals(store, store, context, approved_provider, SQLiteApprovalStore(store))))
     app.include_router(context_router(store, context))
     service = TaskService(store, store, provider)
     app.include_router(runtime_router(Runtime(store, SQLiteRuntimeStore(store), provider)))
