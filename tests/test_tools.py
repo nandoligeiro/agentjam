@@ -24,11 +24,15 @@ def test_mock_and_history(tmp_path,monkeypatch):
 
 def test_fixed_aws_query_and_sanitized_result(tmp_path,monkeypatch):
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY","never-pass-this")
+    monkeypatch.setenv("AGENTJAM_SECRET_TEST","synthetic")
+    monkeypatch.setenv("ARBITRARY_SECRET","synthetic")
     def fake(args,**kwargs):
         assert args[1:3]==["cloudwatch","describe-alarms"]
         assert kwargs["shell"] is False
         assert kwargs["timeout"]==30
         assert "AWS_SECRET_ACCESS_KEY" not in kwargs["env"]
+        assert "AGENTJAM_SECRET_TEST" not in kwargs["env"]
+        assert "ARBITRARY_SECRET" not in kwargs["env"]
         assert "--profile" in args
         return subprocess.CompletedProcess(args,0,b'{"metric":2,"composite":1}',b"")
     monkeypatch.setattr(subprocess,"run",fake)
