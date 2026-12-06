@@ -23,8 +23,11 @@ class AcpProvider:
             raise ProviderError("ACP execution failed") from exc
 
     async def _execute(self, agent: Agent, prompt: str) -> str:
+        return await self._turn(agent, prompt, self.command, str(self.workspace))
+
+    async def _turn(self, agent: Agent, prompt: str, command: tuple[str, ...], session_workspace: str) -> str:
         process = await asyncio.create_subprocess_exec(
-            *self.command, cwd=self.workspace, stdin=asyncio.subprocess.PIPE,
+            *command, cwd=self.workspace, stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             env=minimal_process_environment(),
         )
@@ -69,7 +72,7 @@ class AcpProvider:
                 initialized = await request(1, "initialize", {"protocolVersion": 1, "clientCapabilities": {}})
                 if initialized.get("protocolVersion") != 1:
                     raise ProviderError("Unsupported ACP protocol version")
-                session = await request(2, "session/new", {"cwd": str(self.workspace), "mcpServers": []})
+                session = await request(2, "session/new", {"cwd": session_workspace, "mcpServers": []})
                 session_id = session.get("sessionId")
                 if not isinstance(session_id, str) or not session_id:
                     raise ProviderError("Missing ACP session ID")
