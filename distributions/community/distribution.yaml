@@ -7,7 +7,7 @@ spec:
     name: AgentJam
     tagline: Open Agent Workspace
     initials: AJ
-    primaryColor: "#5eead4"
+    primaryColor: "#ff8a35"
   provider:
     type: mock
   skills:
