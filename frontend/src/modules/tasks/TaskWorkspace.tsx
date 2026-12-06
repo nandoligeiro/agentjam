@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import type {Agent} from "../agents/api";
 import {listTasks,runTask,type Task} from "./api";
-import {errorMessage} from "../../shared/api";
+import {errorMessage,request} from "../../shared/api";
 import {Icon} from "../../shared/ui/Icon";
 export function TaskWorkspace({agent,provider,busy,onBusy}:{agent:Agent;provider:string;busy:boolean;onBusy:(busy:boolean)=>void}){
   const [tasks,setTasks]=useState<Task[]>([]);
   const [prompt,setPrompt]=useState("");
   const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
   const [loading,setLoading]=useState(true);
   const [retry,setRetry]=useState(0);
   const bottom=useRef<HTMLDivElement>(null);
@@ -20,9 +21,17 @@ export function TaskWorkspace({agent,provider,busy,onBusy}:{agent:Agent;provider
   useEffect(()=>{bottom.current?.scrollIntoView({block:"end"});},[tasks]);
   async function submit(e:FormEvent){
     e.preventDefault(); if(busy||loading||!prompt.trim())return;
-    onBusy(true);setError("");
+    onBusy(true);setError("");setNotice("");
     try{const task=await runTask(agent.id,prompt.trim());if(mounted.current){setTasks(old=>[...old.filter(t=>t.id!==task.id),task]);setPrompt("");}}
     catch(e){if(mounted.current)setError(errorMessage(e));}finally{onBusy(false);}
+  }
+  async function requestApproval(){
+    if(busy||loading||!prompt.trim())return;
+    onBusy(true);setError("");setNotice("");
+    try{
+      await request("/governance/approvals/agents/"+encodeURIComponent(agent.id),{method:"POST",body:JSON.stringify({prompt:prompt.trim()})});
+      if(mounted.current){setNotice("Approval requested. Open Operations → Human approvals to review and execute.");setPrompt("");}
+    }catch(e){if(mounted.current)setError(errorMessage(e));}finally{onBusy(false);}
   }
   return <main className="workspace">
     <header className="workspace-header"><div><span className="eyebrow">Agent workspace / Tasks</span><h1>{agent.name}</h1><p>{agent.instructions||"No custom instructions"}</p></div><span className="tag">{provider} provider</span></header>
@@ -32,9 +41,10 @@ export function TaskWorkspace({agent,provider,busy,onBusy}:{agent:Agent;provider
       <div ref={bottom}/>
     </section>
     <form className="composer" onSubmit={submit}>
+      {notice&&<p role="status">{notice}</p>}
       {error&&<div role="alert" className="error">{error} <button type="button" disabled={busy} onClick={()=>setRetry(v=>v+1)}>Refresh history</button></div>}
       <label htmlFor="task-prompt">New task</label><textarea id="task-prompt" rows={3} required maxLength={20000} value={prompt} onChange={e=>setPrompt(e.target.value)} disabled={busy} placeholder="Describe the task…"/>
-      <div className="composer-footer"><small>Manual execution · no automatic scheduling</small><button className="primary-button" type="submit" disabled={busy||loading||!prompt.trim()}>{busy?"Running…":"Run task"}<Icon name="arrow" size={16}/></button></div>
+      <div className="composer-footer"><small>Manual execution · no automatic scheduling</small><button type="button" disabled={busy||loading||!prompt.trim()} onClick={()=>void requestApproval()}>Request approval</button><button className="primary-button" type="submit" disabled={busy||loading||!prompt.trim()}>{busy?"Running…":"Run task"}<Icon name="arrow" size={16}/></button></div>
     </form>
   </main>
 }
