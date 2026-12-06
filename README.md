@@ -57,6 +57,16 @@ export AGENTJAM_SKILLS_PATHS=/absolute/path/to/skills
 
 Multiple roots use the OS path separator (colon on POSIX, semicolon on Windows). Keep root order identical for API and worker. Select up to eight discovered SKILL.md files and add memory notes in the Context tab. Both manual and background execution use selected skills and ten most recent notes at execution time. Context budget is 48,000 serialized characters. Missing skills or oversized context fail closed. No automatic learning or script execution. Never store secrets; configured provider may receive context and previous results may retain it. See [ADR 0004](docs/adr/0004-skills-memory.md).
 
+## Execution policy (experimental)
+
+Mock execution is allowed by default for local simulation only. Real provider execution is denied unless the operator explicitly authorizes the exact persisted agent ID and provider capability. For a strict policy (including mock), configure the same JSON in API and worker before startup:
+
+```sh
+export AGENTJAM_EXECUTION_POLICY='{"agents":{"00000000-0000-0000-0000-000000000001":{"provider.mock.execute":"allow","provider.acp.execute":"deny"}}}'
+```
+
+Replace the example UUID with an existing agent ID. Supported decisions: `allow`, `deny`, `require_approval` (blocked until approval support exists). An explicit policy denies every unspecified capability. Restart API and worker together after changes. Queued/scheduled jobs are checked when they execute; disabling a schedule remains separate. The policy is a provider invocation gate, not a sandbox or an agent tool authorization system. See [ADR 0012](docs/adr/0012-governed-execution.md).
+
 ## Experimental ACP provider (POSIX shell)
 Only use in an isolated disposable environment. The child process is not sandboxed. Do not expose this local API to a network or connect sensitive repositories.
 
@@ -68,7 +78,7 @@ export AGENTJAM_ACP_COMMAND="devin acp"
 uv run uvicorn agentjam.main:app --host 127.0.0.1 --port 8000
 ```
 
-Devin must already be installed and authenticated in the approved test environment. Real Devin compatibility is not yet validated. Each task starts a new ACP v1 session; text is collected before returning. Permission requests are cancelled, not automatically approved. See [ADR 0001](docs/adr/0001-acp-provider.md).
+ACP execution also requires an explicit per-agent policy granting `provider.acp.execute` as described above. Devin must already be installed and authenticated in the approved test environment. Real Devin compatibility is not yet validated. Each task starts a new ACP v1 session; text is collected before returning. Permission requests are cancelled, not automatically approved. See [ADR 0001](docs/adr/0001-acp-provider.md).
 
 ## Distributions
 
