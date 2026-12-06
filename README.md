@@ -77,6 +77,22 @@ Trusted future integration adapters can resolve explicit `AGENTJAM_SECRET_*` ref
 
 ACP and AWS CLI subprocesses inherit only a small runtime environment allowlist (including home and configuration directories); arbitrary tokens, proxy variables and SDK credentials are not forwarded. Use an approved existing local CLI session/profile, not environment-token login. Some CLI setups may require future explicit configuration support. AWS IAM Identity Center remains operator-managed. This is not filesystem or process isolation; never run against sensitive resources. See [ADR 0014](docs/adr/0014-credential-boundaries.md).
 
+## Optional offline ACP isolation (experimental, Linux)
+
+The offline Docker adapter runs a reviewed, preloaded ACP stdio image in a fresh container, without host mounts, network access or host credentials. The image must have an ACP entrypoint, no declared volumes, and run as UID/GID 65534. Use a disposable Linux host with a trusted local Docker daemon and default security profiles. Docker socket access is privileged. This mode is for offline fixtures/providers, not online Devin or Codex.
+
+```sh
+export AGENTJAM_PROVIDER=acp
+export AGENTJAM_ACP_ISOLATION=docker
+export AGENTJAM_ALLOW_OFFLINE_DOCKER_ACP=true
+export AGENTJAM_DOCKER_CLI=/usr/bin/docker
+export AGENTJAM_ACP_IMAGE=sha256:<reviewed-local-image-id>
+export AGENTJAM_WORKSPACE=/absolute/path/to/disposable-directory
+unset AGENTJAM_ALLOW_UNSANDBOXED_ACP
+```
+
+Replace the image placeholder with the actual 64-hex local image ID. Configure the existing per-agent ACP execution policy and separate background opt-in if needed. No native fallback. Resource limits and cleanup are applied per invocation; daemon failure or host crash may leave an orphan container. Verify and remove orphan containers before resuming. Real Docker validation remains pending; see [ADR 0015](docs/adr/0015-offline-acp-isolation.md).
+
 ## Experimental ACP provider (POSIX shell)
 Only use in an isolated disposable environment. The child process is not sandboxed. Do not expose this local API to a network or connect sensitive repositories.
 
