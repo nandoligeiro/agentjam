@@ -67,6 +67,10 @@ export AGENTJAM_EXECUTION_POLICY='{"agents":{"00000000-0000-0000-0000-0000000000
 
 Replace the example UUID with an existing agent ID. Supported decisions: `allow`, `deny`, `require_approval` (blocked until approval support exists). An explicit policy denies every unspecified capability. Restart API and worker together after changes. Queued/scheduled jobs are checked when they execute; disabling a schedule remains separate. The policy is a provider invocation gate, not a sandbox or an agent tool authorization system. See [ADR 0012](docs/adr/0012-governed-execution.md).
 
+## Manual approval gates (experimental)
+
+For an agent configured with `require_approval`, enter a task and choose **Request approval** in Tasks. In Operations → Human approvals, review the exact effective prompt and agent instructions, approve or reject, and explicitly select Execute once. Ordinary tasks and background jobs remain blocked under this policy. Approval is single-use, expires after 15 minutes or API restart, and is invalid if the effective context changes. Approval lifecycle events share a correlation ID with execution audit. The original prompt is persisted in SQLite; protect the database and do not submit secrets. This authorizes a provider invocation, not arbitrary internal actions. Single operator/API instance only. See [ADR 0016](docs/adr/0016-manual-approval-gates.md).
+
 ## Structured execution audit (experimental)
 
 The API and background worker append provider decisions and invocation outcomes to the shared SQLite database. The authenticated `GET /governance/audit?limit=100` endpoint and Operations workspace expose the latest events. Events contain agent, execution correlation ID, capability, source, policy fingerprint, decision, outcome and timestamp; no prompts, credentials, results or exception text. A failed initial audit write prevents invocation; a terminal audit failure cannot undo effects. A started event without a terminal event has an unknown outcome. This is not tamper-evident storage or complete security auditing. Retention and reconciliation remain future work. See [ADR 0013](docs/adr/0013-structured-execution-audit.md).
