@@ -5,6 +5,7 @@ from uuid import uuid4
 from agentjam.modules.agents.public import AgentRepository
 from agentjam.modules.tasks.public import Provider
 from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
+from agentjam.modules.governance.budget import BudgetExceeded, BudgetUnavailable
 
 @dataclass(frozen=True)
 class Job:
@@ -67,7 +68,7 @@ class Runtime:
             if agent is None:
                 raise LookupError(job.agent_id)
             result = self.provider.execute(agent, job.prompt)
-        except (ExecutionBlocked, AuditUnavailable) as exc:
+        except (ExecutionBlocked, AuditUnavailable, BudgetExceeded, BudgetUnavailable) as exc:
             self.repository.finish(job.id, None, str(exc))
         except Exception:
             self.repository.finish(job.id, None, "Provider execution failed")
