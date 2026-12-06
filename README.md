@@ -67,6 +67,10 @@ export AGENTJAM_EXECUTION_POLICY='{"agents":{"00000000-0000-0000-0000-0000000000
 
 Replace the example UUID with an existing agent ID. Supported decisions: `allow`, `deny`, `require_approval` (blocked until approval support exists). An explicit policy denies every unspecified capability. Restart API and worker together after changes. Queued/scheduled jobs are checked when they execute; disabling a schedule remains separate. The policy is a provider invocation gate, not a sandbox or an agent tool authorization system. See [ADR 0012](docs/adr/0012-governed-execution.md).
 
+## Structured execution audit (experimental)
+
+The API and background worker append provider decisions and invocation outcomes to the shared SQLite database. The authenticated `GET /governance/audit?limit=100` endpoint and Operations workspace expose the latest events. Events contain agent, execution correlation ID, capability, source, policy fingerprint, decision, outcome and timestamp; no prompts, credentials, results or exception text. A failed initial audit write prevents invocation; a terminal audit failure cannot undo effects. A started event without a terminal event has an unknown outcome. This is not tamper-evident storage or complete security auditing. Retention and reconciliation remain future work. See [ADR 0013](docs/adr/0013-structured-execution-audit.md).
+
 ## Experimental ACP provider (POSIX shell)
 Only use in an isolated disposable environment. The child process is not sandboxed. Do not expose this local API to a network or connect sensitive repositories.
 
