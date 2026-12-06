@@ -1,6 +1,6 @@
 """Fixed read-only CloudWatch aggregate query. No shell or caller-controlled arguments."""
 import json
-import os
+from agentjam.adapters.process_env import minimal_process_environment
 from pathlib import Path
 import subprocess
 from agentjam.modules.tools.public import ToolFailure
@@ -23,8 +23,7 @@ class AwsAlarmTool:
                 "--output", "json", "--no-cli-pager", "--no-cli-auto-prompt",
                 "--cli-connect-timeout", "5", "--cli-read-timeout", "10"]
         # Do not pass explicit access keys or alternate AWS endpoint configuration.
-        env = {k: v for k,v in os.environ.items()
-               if not k.startswith("AWS_") and k != "AGENTJAM_API_TOKEN"}
+        env = minimal_process_environment()
         env["AWS_PAGER"] = ""
         env["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "true"
         env["AWS_EC2_METADATA_DISABLED"] = "true"
