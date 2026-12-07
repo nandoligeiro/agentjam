@@ -201,3 +201,8 @@ Authenticated `POST /agents/{agent_id}/jobs/{job_id}/cancel` cancels queued jobs
 ## Cooperative execution control
 
 Background execution forwards a cancellation/deadline control through governance and context to optional controlled providers. ACP polls the control and awaits local cleanup; synchronous legacy providers only check before and after execution. Interruption preserves unknown external outcome and does not authorize retry. Real ACP and Docker cleanup still require validation. See [ADR 0023](docs/adr/0023-cooperative-execution-control.md).
+
+
+## Runtime checkpoints, events and telemetry
+
+Background claims persist versioned dispatch intent before provider invocation. Authenticated `GET /agents/{agent_id}/jobs/{job_id}/checkpoints` exposes metadata; no automatic resume or replay is enabled. `POST /agents/{agent_id}/events` accepts source, event_id and prompt; duplicates return the original job, conflicting inputs return 409. This is local operator ingress, not external webhook authentication. `GET /runtime/metrics` exposes persisted aggregate counters and oldest due job age in Operations. See [ADR 0024](docs/adr/0024-runtime-completion.md).
