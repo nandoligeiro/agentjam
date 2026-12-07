@@ -32,7 +32,7 @@ from agentjam.modules.context.api import context_router
 from agentjam.modules.orchestration.public import Orchestration
 from agentjam.modules.orchestration.api import orchestration_router
 from agentjam.adapters.orchestration_sqlite import SQLiteDelegationStore
-from agentjam.adapters.tool_sqlite import SQLiteObservationStore
+from agentjam.adapters.tool_sqlite import SQLiteObservationStore, SQLiteToolAuditStore
 from agentjam.modules.tools.api import tools_router
 
 class AgentInput(BaseModel):
@@ -64,7 +64,7 @@ def create_app(path: str | None = None):
         return runtime_store.metrics(time.time())
     app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
 
-    app.include_router(tools_router(SQLiteObservationStore(store)))
+    app.include_router(tools_router(SQLiteObservationStore(store),SQLiteToolAuditStore(store)))
 
     workers = SQLiteWorkerRegistry(store)
 

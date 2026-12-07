@@ -211,3 +211,8 @@ Background claims persist versioned dispatch intent before provider invocation. 
 ## Governed execution profiles and integration identity
 
 Set `AGENTJAM_EXECUTION_PROFILE` consistently on API, worker and tool worker: `assisted` (compatibility default, existing policy required), `simulation` (mock only), or `observe` (read-only tools, no inference). AWS opt-in additionally requires `AGENTJAM_AWS_EXPECTED_ACCOUNT` and `AGENTJAM_AWS_EXPECTED_ARN` (exact STS caller ARN). The configured registry verifies identity before each collection; failure or mismatch blocks collection. The ARN may change after session renewal; review it explicitly. Region is configured scope, not attested by STS. Restart processes when changing configuration. See [ADR 0025](docs/adr/0025-governed-tool-infrastructure.md).
+
+
+## Extensible tool runtime
+
+Observations expose version 1 numeric measurements and retain legacy alarm_count compatibility. `AGENTJAM_ALLOWED_TOOLS` optionally restricts registered tool IDs; `/tools/audit` exposes the latest 100 tool execution audit events. Experimental MCP fixture: set `AGENTJAM_ENABLE_MCP_FIXTURE=true`, `AGENTJAM_MCP_FIXTURE_EXECUTABLE` to an absolute trusted synthetic executable, then run `uv run python -m agentjam.tool_worker --tool mock.mcp.measurement`. Fixed local stdio call only; no sandbox, external server or arbitrary tool discovery. Stop processes before upgrading the SQLite schema. See [ADR 0026](docs/adr/0026-extensible-integration-runtime.md).

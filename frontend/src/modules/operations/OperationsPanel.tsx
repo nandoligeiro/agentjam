@@ -5,13 +5,14 @@ import type {Agent} from "../agents/api";
 import {Status,jobTone} from "../../shared/ui/Status";
 import {ApprovalPanel,type Approval} from "./ApprovalPanel";
 
-type Observation={id:string;tool_id:string;observed_at:number;status:"clear"|"attention"|"error";alarm_count:number|null;error:string|null};
+type ToolAudit={id:string;execution_id:string;tool_id:string;profile:string;outcome:string;occurred_at:number};
+type Observation={kind?:string;measurements?:{name:string;value:number;unit:string}[];id:string;tool_id:string;observed_at:number;status:"clear"|"attention"|"error";alarm_count:number|null;error:string|null};
 type AuditEvent={id:string;execution_id:string;agent_id:string;capability:string;source:string;policy_version:string;decision:string;outcome:string;occurred_at:number};
 type Budget={window_seconds:number;per_hour:number;concurrent:number;agents:{agent_id:string;used:number;active:number}[]};
 type WorkerPresence={id:string;provider:string;started_at:number;last_seen_at:number;stopped_at:number|null;status:"online"|"stale"|"stopped"};
 type WorkerSnapshot={observed_at:number;heartbeat_interval_seconds:number;stale_after_seconds:number;workers:WorkerPresence[]};
 type RuntimeMetrics={observed_at:number;job_counts:Record<string,number>;transition_counts:Record<string,number>;oldest_due_age_seconds:number|null;event_count:number;checkpoint_count:number};
-type Snapshot={runtimeMetrics:RuntimeMetrics;workers:WorkerSnapshot;budget:Budget;approvals:Approval[];audit:AuditEvent[];jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
+type Snapshot={toolAudit:ToolAudit[];runtimeMetrics:RuntimeMetrics;workers:WorkerSnapshot;budget:Budget;approvals:Approval[];audit:AuditEvent[];jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
 export function OperationsPanel({agents,provider}:{agents:Agent[];provider:string}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [error,setError]=useState("");
@@ -21,8 +22,8 @@ export function OperationsPanel({agents,provider}:{agents:Agent[];provider:strin
   setError("");
   async function refresh(){
    try{
-    const [runtimeMetrics,workers,budget,approvals,audit,observations,groups]=await Promise.all([request<RuntimeMetrics>("/runtime/metrics"),request<WorkerSnapshot>("/runtime/workers"),request<Budget>("/governance/budgets"),request<Approval[]>("/governance/approvals"),request<AuditEvent[]>("/governance/audit"),request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
-    if(active){setSnapshot({runtimeMetrics,workers,budget,approvals,audit,observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
+    const [toolAudit,runtimeMetrics,workers,budget,approvals,audit,observations,groups]=await Promise.all([request<ToolAudit[]>("/tools/audit"),request<RuntimeMetrics>("/runtime/metrics"),request<WorkerSnapshot>("/runtime/workers"),request<Budget>("/governance/budgets"),request<Approval[]>("/governance/approvals"),request<AuditEvent[]>("/governance/audit"),request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
+    if(active){setSnapshot({toolAudit,runtimeMetrics,workers,budget,approvals,audit,observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
    }catch(e){if(active)setError(errorMessage(e));}
    finally{if(active)timer=setTimeout(refresh,10000);}
   }
@@ -43,7 +44,9 @@ export function OperationsPanel({agents,provider}:{agents:Agent[];provider:strin
   <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Worker</th><th>Provider</th><th>Status</th><th>Started</th><th>Last heartbeat</th><th>Stopped</th></tr></thead><tbody>{snapshot.workers.workers.map(w=><tr key={w.id}><td>{w.id}</td><td>{w.provider}</td><td><Status tone={w.status==="online"?"success":w.status==="stale"?"warning":"neutral"}>{w.status}</Status></td><td>{new Date(w.started_at*1000).toLocaleString()}</td><td>{new Date(w.last_seen_at*1000).toLocaleString()}</td><td>{w.stopped_at===null?"—":new Date(w.stopped_at*1000).toLocaleString()}</td></tr>)}</tbody></table></div></>}
   <h3>Independent tool observations</h3><p>Latest 100 records across configured tools. Account and region provenance are not available.</p>
   {snapshot&&snapshot.observations.length===0&&<p>No observations collected yet.</p>}
-  <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Tool</th><th>Observed at</th><th>State</th><th>Alarms</th><th>Error</th></tr></thead><tbody>{snapshot?.observations.map(o=><tr key={o.id}><td>{o.tool_id}</td><td>{new Date(o.observed_at*1000).toLocaleString()}</td><td><Status tone={o.status==="error"?"danger":o.status==="attention"?"warning":"success"}>{o.status}</Status></td><td>{o.alarm_count??"—"}</td><td>{o.error??"—"}</td></tr>)}</tbody></table></div>
+  <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Tool</th><th>Observed at</th><th>State</th><th>Measurements</th><th>Error</th></tr></thead><tbody>{snapshot?.observations.map(o=><tr key={o.id}><td>{o.tool_id}</td><td>{new Date(o.observed_at*1000).toLocaleString()}</td><td><Status tone={o.status==="error"?"danger":o.status==="attention"?"warning":"success"}>{o.status}</Status></td><td>{o.measurements?.length?o.measurements.map(m=>`${m.name}: ${m.value} ${m.unit}`).join(" · "):o.alarm_count??"—"}</td><td>{o.error??"—"}</td></tr>)}</tbody></table></div>
+  <h3>Tool execution audit</h3><p>Latest 100 deterministic tool execution events.</p>
+  <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Time</th><th>Tool</th><th>Profile</th><th>Outcome</th><th>Execution</th></tr></thead><tbody>{snapshot?.toolAudit.map(a=><tr key={a.id}><td>{new Date(a.occurred_at*1000).toLocaleString()}</td><td>{a.tool_id}</td><td>{a.profile}</td><td>{a.outcome}</td><td>{a.execution_id}</td></tr>)}</tbody></table></div>
   {snapshot&&<ApprovalPanel approvals={snapshot.approvals} names={names} onChanged={()=>setRevision(v=>v+1)}/>}
   <h3>Execution budgets</h3><p>Rolling hourly provider reservations, not tokens or ACUs. Active reservations can survive a crash and require operator reconciliation.</p>
   {snapshot&&<div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Agent</th><th>Hourly reservations</th><th>Active reservations</th><th>Status</th></tr></thead><tbody>{snapshot.budget.agents.map(a=><tr key={a.agent_id}><td>{names.get(a.agent_id)??a.agent_id}</td><td>{a.used} / {snapshot.budget.per_hour}</td><td>{a.active} / {snapshot.budget.concurrent}</td><td><Status tone={a.used>=snapshot.budget.per_hour||a.active>=snapshot.budget.concurrent?"warning":"success"}>{a.used>=snapshot.budget.per_hour||a.active>=snapshot.budget.concurrent?"At limit":"Available"}</Status></td></tr>)}</tbody></table></div>}

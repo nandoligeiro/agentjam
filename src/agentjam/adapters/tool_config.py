@@ -2,7 +2,8 @@ import os
 from pathlib import Path
 import re
 from agentjam.adapters.tool_aws_cli import AwsAlarmTool, MockAlarmTool
-from agentjam.adapters.tool_sqlite import SQLiteObservationStore
+from agentjam.adapters.tool_sqlite import SQLiteObservationStore, SQLiteToolAuditStore
+from agentjam.adapters.tool_mcp_fixture import McpFixtureTool
 from agentjam.modules.tools.public import Registry
 from agentjam.modules.tools.identity import ExpectedIdentity, IntegrationIdentity
 from agentjam.adapters.policy_config import configured_profile
@@ -30,4 +31,11 @@ def configured_registry(store):
         tool=AwsAlarmTool(executable.resolve(),profile,region)
         tools.append(tool)
         identities[tool.id]=ExpectedIdentity(IntegrationIdentity(account,arn,region),tool)
-    return Registry(tools,SQLiteObservationStore(store),execution_profile,identities)
+    if os.getenv("AGENTJAM_ENABLE_MCP_FIXTURE")=="true":
+        tools.append(McpFixtureTool(Path(os.environ["AGENTJAM_MCP_FIXTURE_EXECUTABLE"])))
+    raw=os.getenv("AGENTJAM_ALLOWED_TOOLS")
+    allowed=frozenset(t.id for t in tools) if raw is None else frozenset(raw.split(","))
+    if not allowed <= {t.id for t in tools}:
+        raise ValueError("Unknown allowed tool ID")
+    return Registry(tools,SQLiteObservationStore(store),execution_profile,identities,
+                    SQLiteToolAuditStore(store),allowed)
