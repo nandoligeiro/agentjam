@@ -5,6 +5,7 @@ class SQLiteContextStore:
     def __init__(self, store: SQLiteStore):
         self.store = store
         with store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS agent_skills (
                     agent_id TEXT NOT NULL REFERENCES agents(id),
