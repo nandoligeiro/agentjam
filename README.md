@@ -231,3 +231,8 @@ Authenticated `POST /agents/{agent_id}/goals` creates an operator-authored objec
 ## Enterprise readiness and recovery
 
 AgentJam remains an experimental local-first platform. See [release gates](docs/enterprise/RELEASE_GATES.md) for adoption tracks and required evidence. The offline maintenance CLI supports verified SQLite backup and restore to a new path, never overwriting an existing database. Follow the [recovery runbook](docs/enterprise/RECOVERY_RUNBOOK.md) and reconcile interrupted jobs, active reservations and external effects before reconnecting providers.
+
+
+## Distribution evidence (developer preview)
+
+Build the non-root backend image with `docker build -t agentjam:dev .` and validate on a disposable Linux Docker host with `sh scripts/smoke-container.sh agentjam:dev`. The distribution workflow collects dependency inventory, vulnerability reports and image build evidence. No external ingress or production deployment is supported. Committed dependency locks, image digest pinning, full image SBOM, signed releases and registry publishing remain release gates. See [distribution baseline](docs/enterprise/DISTRIBUTION.md).
