@@ -7,6 +7,7 @@ import json
 import time
 from uuid import uuid4
 from agentjam.modules.governance.audit import AuditEvent, AuditRepository
+from agentjam.modules.governance.budget import ExecutionBudget, BudgetExceeded, BudgetUnavailable
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import Provider
 
@@ -40,9 +41,11 @@ class AuditUnavailable(RuntimeError):
 
 class GovernedProvider:
     def __init__(self, provider: Provider, policy: Policy, capability: str,
-                 audit: AuditRepository | None = None, source: str = "direct"):
+                 audit: AuditRepository | None = None, source: str = "direct",
+                 budget: ExecutionBudget | None = None):
         self.provider, self.policy, self.capability = provider, policy, capability
         self.audit, self.source = audit, source
+        self.budget = budget
         self.policy_version = policy.version()
 
     def execute(self, agent: Agent, prompt: str) -> str:
@@ -73,11 +76,24 @@ class GovernedProvider:
         elif decision is not Decision.ALLOW:
             record("blocked")
             raise ExecutionBlocked(decision)
-        record("started")
+        if self.budget is not None:
+            try:
+                self.budget.reserve(agent.id, execution_id)
+            except BudgetExceeded:
+                record("budget_blocked")
+                raise
+            except BudgetUnavailable:
+                record("budget_unavailable")
+                raise
         try:
-            result = self.provider.execute(agent, prompt)
-        except Exception:
-            record("failed")
-            raise
-        record("succeeded")
-        return result
+            record("started")
+            try:
+                result = self.provider.execute(agent, prompt)
+            except Exception:
+                record("failed")
+                raise
+            record("succeeded")
+            return result
+        finally:
+            if self.budget is not None:
+                self.budget.release(execution_id)

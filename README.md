@@ -67,6 +67,12 @@ export AGENTJAM_EXECUTION_POLICY='{"agents":{"00000000-0000-0000-0000-0000000000
 
 Replace the example UUID with an existing agent ID. Supported decisions: `allow`, `deny`, `require_approval` (blocked until approval support exists). An explicit policy denies every unspecified capability. Restart API and worker together after changes. Queued/scheduled jobs are checked when they execute; disabling a schedule remains separate. The policy is a provider invocation gate, not a sandbox or an agent tool authorization system. See [ADR 0012](docs/adr/0012-governed-execution.md).
 
+## Execution budgets (experimental)
+
+Provider invocations reserve capacity atomically in the shared SQLite database before execution. Defaults: 60 reservations per agent per rolling hour, one concurrent reservation per agent. Set `AGENTJAM_BUDGET_PER_HOUR` and `AGENTJAM_BUDGET_CONCURRENT` identically for API and worker before first startup. Configuration is persisted and mismatches fail closed. To change limits, stop all API/worker processes and perform an authorized offline migration of the `execution_budget_config` singleton, then restart with matching settings.
+
+The authenticated `GET /governance/budgets` endpoint and Operations view report reservation counts, not ACUs, tokens or billing. Failures consume hourly budget; a crash can leave active reservations. Do not clear these until all provider activity is verified stopped. No automatic retry or stale reservation expiry. A single-use approval may be consumed even if budget admission subsequently fails. See [ADR 0017](docs/adr/0017-execution-budgets.md).
+
 ## Manual approval gates (experimental)
 
 For an agent configured with `require_approval`, enter a task and choose **Request approval** in Tasks. In Operations → Human approvals, review the exact effective prompt and agent instructions, approve or reject, and explicitly select Execute once. Ordinary tasks and background jobs remain blocked under this policy. Approval is single-use, expires after 15 minutes or API restart, and is invalid if the effective context changes. Approval lifecycle events share a correlation ID with execution audit. The original prompt is persisted in SQLite; protect the database and do not submit secrets. This authorizes a provider invocation, not arbitrary internal actions. Single operator/API instance only. See [ADR 0016](docs/adr/0016-manual-approval-gates.md).

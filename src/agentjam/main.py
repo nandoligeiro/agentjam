@@ -1,4 +1,6 @@
 import os
+from agentjam.adapters.budget_config import configured_budget
+from agentjam.modules.governance.budget import BudgetExceeded, BudgetUnavailable
 from agentjam.adapters.policy_config import governed_provider
 from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
 from agentjam.adapters.audit_sqlite import SQLiteAuditStore
@@ -44,8 +46,9 @@ def create_app(path: str | None = None):
     provider_name, raw_provider = configured_provider(distribution)
     context, provider = configured_context(store, raw_provider, distribution)
     audit = SQLiteAuditStore(store)
-    provider = governed_provider(provider_name, provider, audit, "api")
-    approved_provider = GovernedProvider(raw_provider, provider.policy, provider.capability, audit, "api.approval")
+    budget = configured_budget(store)
+    provider = governed_provider(provider_name, provider, audit, "api", budget)
+    approved_provider = GovernedProvider(raw_provider, provider.policy, provider.capability, audit, "api.approval", budget)
     app.include_router(approval_router(ManualApprovals(store, store, context, approved_provider, SQLiteApprovalStore(store))))
     app.include_router(context_router(store, context))
     service = TaskService(store, store, provider)
@@ -53,6 +56,10 @@ def create_app(path: str | None = None):
     app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
 
     app.include_router(tools_router(SQLiteObservationStore(store)))
+
+    @app.get("/governance/budgets")
+    def execution_budgets():
+        return budget.snapshot()
 
     @app.get("/governance/audit")
     def audit_events(limit: int = Query(100, ge=1, le=100)):
@@ -80,7 +87,9 @@ def create_app(path: str | None = None):
     def run_task(agent_id: str, data: TaskInput):
         try:
             return service.run(agent_id, data.prompt)
-        except AuditUnavailable as exc:
+        except BudgetExceeded as exc:
+            raise HTTPException(429, str(exc)) from None
+        except (AuditUnavailable, BudgetUnavailable) as exc:
             raise HTTPException(503, str(exc)) from None
         except ExecutionBlocked as exc:
             raise HTTPException(403, str(exc)) from None
