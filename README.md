@@ -171,3 +171,8 @@ License: Apache-2.0.
 ## Security validation and release gates
 
 See the [threat model](docs/security/THREAT_MODEL.md) and [local hardening guide](docs/security/HARDENING.md). Cross-control regressions cover fail-closed policy, audit, budget and approval composition using synthetic resources. Passing CI is not production certification. Real isolation, provider compatibility, identity verification and deployment authorization remain external gates under #5; generic execution profiles (#27) and integration identity verification (#28) remain planned.
+
+
+## Durable job lifecycle
+
+Background jobs expose their persisted transition history through `GET /agents/{agent_id}/jobs/{job_id}/history` and the Execution history control in Runtime. Transitions and job state are committed atomically; successful completion also persists the task result. Existing jobs are preserved without fabricated historical events. Stop old workers before upgrading. Interrupted executions have unknown outcomes and are not automatically replayed. See [ADR 0018](docs/adr/0018-durable-job-lifecycle.md). Worker identity, fencing and recovery remain planned under #6.
