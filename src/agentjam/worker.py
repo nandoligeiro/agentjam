@@ -15,6 +15,7 @@ from agentjam.adapters.context_config import configured_context
 from agentjam.adapters.runtime_sqlite import SQLiteRuntimeStore
 from agentjam.adapters.sqlite import SQLiteStore
 from agentjam.modules.runtime.public import Runtime
+from agentjam.modules.runtime.retry import RetryPolicy
 from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
 from agentjam.adapters.worker_presence import WorkerHeartbeat
 
@@ -30,13 +31,14 @@ def main():
     store = SQLiteStore(os.getenv("AGENTJAM_DB", "agentjam.db"))
     _, provider = configured_context(store, provider, distribution)
     provider = governed_provider(name, provider, SQLiteAuditStore(store), "worker", configured_budget(store))
+    retry_policy=RetryPolicy(int(os.getenv("AGENTJAM_RETRY_MAX_ATTEMPTS","1")))
     stop = Event()
     def shutdown(*_):
         stop.set()
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
     with WorkerHeartbeat(SQLiteWorkerRegistry(store),name,stop) as presence:
-        runtime = Runtime(store, SQLiteRuntimeStore(store), provider,worker_id=presence.id)
+        runtime = Runtime(store, SQLiteRuntimeStore(store), provider,worker_id=presence.id,retry_policy=retry_policy)
         logging.info("AgentJam worker started (%s, %s)", name,presence.id)
         while not stop.is_set():
             if not runtime.tick(time.time(), timeout + 60):

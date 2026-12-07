@@ -6,7 +6,8 @@ import math
 import logging
 
 from agentjam.modules.agents.public import AgentRepository
-from agentjam.modules.tasks.public import Provider
+from agentjam.modules.tasks.public import Provider, RetryableProviderError
+from agentjam.modules.runtime.retry import RetryPolicy
 from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
 from agentjam.modules.governance.budget import BudgetExceeded, BudgetUnavailable
 
@@ -26,6 +27,7 @@ class JobLease:
     worker_id: str
     fence: int
     deadline: float
+    attempt: int = 1
 
     @property
     def id(self):
@@ -55,6 +57,7 @@ class RuntimeRepository(Protocol):
     def history(self, agent_id: str, job_id: str) -> list[JobTransition] | None: ...
     def claim(self, now: float, deadline: float, worker_id: str) -> JobLease | None: ...
     def finish(self, lease: JobLease, result: str | None, error: str | None, now: float) -> bool: ...
+    def reschedule(self, lease: JobLease, now: float, due_at: float) -> bool: ...
     def interrupt_expired(self, now: float) -> int: ...
     def add_schedule(self, schedule: Schedule) -> None: ...
     def list_schedules(self, agent_id: str) -> list[Schedule]: ...
@@ -62,7 +65,8 @@ class RuntimeRepository(Protocol):
     def materialize_due(self, now: float) -> int: ...
 
 class Runtime:
-    def __init__(self, agents: AgentRepository, repository: RuntimeRepository, provider: Provider, worker_id: str | None = None):
+    def __init__(self, agents: AgentRepository, repository: RuntimeRepository, provider: Provider, worker_id: str | None = None, retry_policy: RetryPolicy | None = None):
+        self.retry_policy=retry_policy or RetryPolicy()
         self.worker_id = worker_id or str(uuid4())
         self.agents, self.repository, self.provider = agents, repository, provider
 
@@ -100,6 +104,14 @@ class Runtime:
             if agent is None:
                 raise LookupError(job.agent_id)
             result = self.provider.execute(agent, job.prompt)
+        except RetryableProviderError:
+            delay=self.retry_policy.delay(lease.attempt)
+            if delay is None:
+                finish(None,"Retryable provider failure; retry limit reached")
+            else:
+                completed_at=now+time.monotonic()-started
+                if not self.repository.reschedule(lease,completed_at,completed_at+delay):
+                    logging.warning("Job retry rejected: lease lost (%s)",job.id)
         except (ExecutionBlocked, AuditUnavailable, BudgetExceeded, BudgetUnavailable) as exc:
             finish(None,str(exc))
         except Exception:

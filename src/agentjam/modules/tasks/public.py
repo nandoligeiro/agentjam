@@ -13,6 +13,9 @@ class Task:
 class ProviderError(RuntimeError):
     pass
 
+class RetryableProviderError(ProviderError):
+    """Trusted adapter attests transient failure before any external effect or dispatch."""
+
 class Provider(Protocol):
     def execute(self, agent: Agent, prompt: str) -> str: ...
 
