@@ -7,6 +7,11 @@ class JobInput(BaseModel):
     prompt: str = Field(min_length=1,max_length=20000)
     delay_seconds: int = Field(default=0,ge=0,le=2592000)
 
+class EventInput(BaseModel):
+    source: str = Field(min_length=1,max_length=120,pattern=r"^[a-zA-Z0-9._:-]+$")
+    event_id: str = Field(min_length=1,max_length=200,pattern=r"^[a-zA-Z0-9._:-]+$")
+    prompt: str = Field(min_length=1,max_length=20000)
+
 class ScheduleInput(BaseModel):
     prompt: str = Field(min_length=1,max_length=20000)
     interval_seconds: int = Field(ge=60,le=2592000)
@@ -22,6 +27,23 @@ def runtime_router(runtime: Runtime):
     def enqueue(agent_id: str, data: JobInput):
         verify(agent_id)
         return runtime.enqueue(agent_id,data.prompt,time.time()+data.delay_seconds)
+
+    @router.post("/events", status_code=202)
+    def event(agent_id: str, data: EventInput):
+        verify(agent_id)
+        try:
+            job_id,created=runtime.enqueue_event(agent_id,data.prompt,data.source,data.event_id,time.time())
+        except ValueError:
+            raise HTTPException(409,"Event identity conflicts with existing input") from None
+        return {"job_id":job_id,"created":created}
+
+    @router.get("/jobs/{job_id}/checkpoints")
+    def checkpoints(agent_id: str, job_id: str):
+        verify(agent_id)
+        records=runtime.repository.checkpoints(agent_id,job_id)
+        if records is None:
+            raise HTTPException(404,"Job not found")
+        return records
 
     @router.get("/jobs")
     def jobs(agent_id: str):
