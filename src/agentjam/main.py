@@ -1,4 +1,8 @@
 import os
+import time
+from dataclasses import asdict
+from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
+from agentjam.modules.runtime.workers import HEARTBEAT_INTERVAL, STALE_AFTER
 from agentjam.adapters.budget_config import configured_budget
 from agentjam.modules.governance.budget import BudgetExceeded, BudgetUnavailable
 from agentjam.adapters.policy_config import governed_provider
@@ -56,6 +60,15 @@ def create_app(path: str | None = None):
     app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
 
     app.include_router(tools_router(SQLiteObservationStore(store)))
+
+    workers = SQLiteWorkerRegistry(store)
+
+    @app.get("/runtime/workers")
+    def runtime_workers(limit: int = Query(100, ge=1, le=100)):
+        now=time.time()
+        return {"observed_at":now,"heartbeat_interval_seconds":HEARTBEAT_INTERVAL,
+                "stale_after_seconds":STALE_AFTER,"workers":[
+                    {**asdict(worker),"status":worker.status(now)} for worker in workers.recent(limit)]}
 
     @app.get("/governance/budgets")
     def execution_budgets():
