@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import ProviderError
+from agentjam.modules.tasks.control import ExecutionControl, ExecutionInterrupted
 
 class AcpProvider:
     def __init__(self, command: tuple[str, ...], workspace: Path, timeout: float = 120):
@@ -21,6 +22,30 @@ class AcpProvider:
             return asyncio.run(self._execute(agent, prompt))
         except (OSError, ValueError, TimeoutError, EOFError) as exc:
             raise ProviderError("ACP execution failed") from exc
+
+    def execute_controlled(self, agent: Agent, prompt: str, control: ExecutionControl) -> str:
+        try:
+            return asyncio.run(self._controlled(agent,prompt,control))
+        except (OSError, ValueError, TimeoutError, EOFError) as exc:
+            raise ProviderError("ACP execution failed") from exc
+
+    async def _controlled(self, agent, prompt, control):
+        control.check()
+        turn=asyncio.create_task(self._execute(agent,prompt))
+        try:
+            while not turn.done():
+                await asyncio.wait({turn},timeout=0.25)
+                control.check()
+            return turn.result()
+        except ExecutionInterrupted:
+            if not turn.done():
+                turn.cancel()
+            try:
+                await turn
+            except asyncio.CancelledError:
+                pass
+            # Cleanup errors must propagate rather than imply successful termination.
+            raise
 
     async def _execute(self, agent: Agent, prompt: str) -> str:
         return await self._turn(agent, prompt, self.command, str(self.workspace))
@@ -91,4 +116,7 @@ class AcpProvider:
                     await asyncio.wait_for(process.wait(), 2)
                 except TimeoutError:
                     process.kill()
-                    await process.wait()
+                    try:
+                        await asyncio.wait_for(process.wait(),5)
+                    except TimeoutError:
+                        raise ProviderError("ACP local process cleanup unconfirmed") from None

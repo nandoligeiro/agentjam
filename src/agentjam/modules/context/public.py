@@ -7,6 +7,7 @@ import time
 
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import Provider, ProviderError
+from agentjam.modules.tasks.control import ExecutionControl, execute_controlled
 
 @dataclass(frozen=True)
 class Skill:
@@ -77,3 +78,7 @@ class ContextualProvider:
 
     def execute(self, agent: Agent, prompt: str) -> str:
         return self.delegate.execute(agent, self.context.enrich(agent, prompt))
+
+    def execute_controlled(self, agent: Agent, prompt: str, control: ExecutionControl) -> str:
+        control.check()
+        return execute_controlled(self.delegate,agent,self.context.enrich(agent,prompt),control)

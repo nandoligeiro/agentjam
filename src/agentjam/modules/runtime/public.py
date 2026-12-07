@@ -7,6 +7,7 @@ import logging
 
 from agentjam.modules.agents.public import AgentRepository
 from agentjam.modules.tasks.public import Provider, RetryableProviderError
+from agentjam.modules.tasks.control import ExecutionControl, ExecutionInterrupted, execute_controlled
 from agentjam.modules.runtime.retry import RetryPolicy
 from agentjam.modules.governance.public import ExecutionBlocked, AuditUnavailable
 from agentjam.modules.governance.budget import BudgetExceeded, BudgetUnavailable
@@ -55,6 +56,8 @@ class Schedule:
 class RuntimeRepository(Protocol):
     def enqueue(self, job: Job) -> None: ...
     def list_jobs(self, agent_id: str) -> list[Job]: ...
+    def control_requested(self, lease: JobLease) -> bool: ...
+    def interrupt(self, lease: JobLease, now: float) -> bool: ...
     def cancel(self, agent_id: str, job_id: str, now: float) -> str | None: ...
     def history(self, agent_id: str, job_id: str) -> list[JobTransition] | None: ...
     def claim(self, now: float, deadline: float, worker_id: str) -> JobLease | None: ...
@@ -105,7 +108,11 @@ class Runtime:
             agent = self.agents.get_agent(job.agent_id)
             if agent is None:
                 raise LookupError(job.agent_id)
-            result = self.provider.execute(agent, job.prompt)
+            control=ExecutionControl(started+lease_seconds,lambda: self.repository.control_requested(lease))
+            result = execute_controlled(self.provider,agent,job.prompt,control)
+        except ExecutionInterrupted:
+            if not self.repository.interrupt(lease,now+time.monotonic()-started):
+                logging.warning("Interrupted execution lost lease (%s)",job.id)
         except RetryableProviderError:
             delay=self.retry_policy.delay(lease.attempt)
             if delay is None:

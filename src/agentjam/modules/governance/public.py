@@ -10,6 +10,7 @@ from agentjam.modules.governance.audit import AuditEvent, AuditRepository
 from agentjam.modules.governance.budget import ExecutionBudget, BudgetExceeded, BudgetUnavailable
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import Provider
+from agentjam.modules.tasks.control import ExecutionControl, execute_controlled
 
 class Decision(str, Enum):
     ALLOW = "allow"
@@ -51,13 +52,16 @@ class GovernedProvider:
     def execute(self, agent: Agent, prompt: str) -> str:
         return self._execute(agent, prompt, str(uuid4()))
 
+    def execute_controlled(self, agent: Agent, prompt: str, control: ExecutionControl) -> str:
+        return self._execute(agent,prompt,str(uuid4()),control=control)
+
     def execute_approved(self, agent: Agent, prompt: str, approval_id: str, consume) -> str:
         # Only the trusted manual approval service supplies the atomic consume callback.
         if self.source != "api.approval":
             raise ExecutionBlocked(Decision.DENY)
         return self._execute(agent, prompt, approval_id, consume)
 
-    def _execute(self, agent: Agent, prompt: str, execution_id: str, consume=None) -> str:
+    def _execute(self, agent: Agent, prompt: str, execution_id: str, consume=None, control: ExecutionControl | None = None) -> str:
         decision = self.policy.decide(agent.id, self.capability)
 
         def record(outcome: str):
@@ -88,7 +92,7 @@ class GovernedProvider:
         try:
             record("started")
             try:
-                result = self.provider.execute(agent, prompt)
+                result = self.provider.execute(agent, prompt) if control is None else execute_controlled(self.provider,agent,prompt,control)
             except Exception:
                 record("failed")
                 raise

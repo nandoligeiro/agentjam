@@ -64,6 +64,31 @@ class SQLiteRuntimeStore:
                        (job.id, job.agent_id, job.prompt, job.status, job.due_at))
             self._event(db,job.id,None,"queued",time.time(),"manual_enqueue")
 
+    def control_requested(self, lease):
+        with self.store.connection() as db:
+            return not bool(db.execute("""SELECT 1 FROM runtime_jobs j JOIN runtime_job_leases l ON j.id=l.job_id
+                WHERE j.id=? AND j.status='running' AND j.deadline=? AND l.deadline=j.deadline
+                AND l.fence=? AND l.worker_id=?
+                AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=j.id)
+                AND NOT EXISTS (SELECT 1 FROM runtime_job_cancellations c WHERE c.job_id=j.id)""",
+                (lease.id,lease.deadline,lease.fence,lease.worker_id)).fetchone())
+
+    def interrupt(self, lease, now):
+        if not math.isfinite(now):
+            raise ValueError("Invalid interruption time")
+        with self.store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed=db.execute("""UPDATE runtime_jobs SET status='interrupted',deadline=NULL,result=NULL,
+                error='Execution interrupted; external outcome unknown'
+                WHERE id=? AND status='running' AND deadline=?
+                AND EXISTS (SELECT 1 FROM runtime_job_leases l WHERE l.job_id=runtime_jobs.id
+                    AND l.fence=? AND l.worker_id=? AND l.deadline=runtime_jobs.deadline
+                    AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=runtime_jobs.id))""",
+                (lease.id,lease.deadline,lease.fence,lease.worker_id)).rowcount
+            if changed:
+                self._event(db,lease.id,"running","interrupted",now,"execution_control_interrupted")
+            return bool(changed)
+
     def cancel(self, agent_id, job_id, now):
         if not math.isfinite(now):
             raise ValueError("Invalid cancellation time")
