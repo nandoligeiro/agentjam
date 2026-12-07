@@ -166,3 +166,8 @@ Modular monolith with explicit module contracts; provider and persistence adapte
 Track improvements in [GitHub issues](https://github.com/nandoligeiro/agentjam/issues), especially security hardening before production use.
 
 License: Apache-2.0.
+
+
+## Security validation and release gates
+
+See the [threat model](docs/security/THREAT_MODEL.md) and [local hardening guide](docs/security/HARDENING.md). Cross-control regressions cover fail-closed policy, audit, budget and approval composition using synthetic resources. Passing CI is not production certification. Real isolation, provider compatibility, identity verification and deployment authorization remain external gates under #5; generic execution profiles (#27) and integration identity verification (#28) remain planned.
