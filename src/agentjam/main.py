@@ -1,4 +1,5 @@
 import os
+from agentjam.adapters.execution_security import configured_workload
 import time
 from dataclasses import asdict
 from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
@@ -48,6 +49,7 @@ class TaskInput(BaseModel):
     prompt: str = Field(min_length=1, max_length=20000)
 
 def create_app(path: str | None = None):
+    workload=configured_workload("api")
     distribution = configured_distribution()
     app = FastAPI(title=distribution.spec.branding.name, version="0.1.0.dev0", docs_url=None, redoc_url=None, openapi_url=None)
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
