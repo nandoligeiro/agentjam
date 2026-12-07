@@ -1,0 +1,33 @@
+name: Deployment validation
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: deployment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  helm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install 'PyYAML>=6.0.2,<7'
+      - run: helm version
+      - run: helm lint deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml
+      - run: helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml > rendered.yaml
+      - run: python scripts/check_helm_manifest.py rendered.yaml
+      - name: Reject missing credentials and mutable images
+        run: |
+          if helm template agentjam deploy/helm/agentjam >/dev/null 2>&1; then exit 1; fi
+          if helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml --set image.digest=latest >/dev/null 2>&1; then exit 1; fi
+      - run: helm package deploy/helm/agentjam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentjam-helm-preview
+          path: agentjam-*.tgz
+          retention-days: 14
