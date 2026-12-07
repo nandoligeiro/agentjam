@@ -10,7 +10,8 @@ type AuditEvent={id:string;execution_id:string;agent_id:string;capability:string
 type Budget={window_seconds:number;per_hour:number;concurrent:number;agents:{agent_id:string;used:number;active:number}[]};
 type WorkerPresence={id:string;provider:string;started_at:number;last_seen_at:number;stopped_at:number|null;status:"online"|"stale"|"stopped"};
 type WorkerSnapshot={observed_at:number;heartbeat_interval_seconds:number;stale_after_seconds:number;workers:WorkerPresence[]};
-type Snapshot={workers:WorkerSnapshot;budget:Budget;approvals:Approval[];audit:AuditEvent[];jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
+type RuntimeMetrics={observed_at:number;job_counts:Record<string,number>;transition_counts:Record<string,number>;oldest_due_age_seconds:number|null;event_count:number;checkpoint_count:number};
+type Snapshot={runtimeMetrics:RuntimeMetrics;workers:WorkerSnapshot;budget:Budget;approvals:Approval[];audit:AuditEvent[];jobs:Job[];schedules:Schedule[];observations:Observation[];at:number};
 export function OperationsPanel({agents,provider}:{agents:Agent[];provider:string}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [error,setError]=useState("");
@@ -20,8 +21,8 @@ export function OperationsPanel({agents,provider}:{agents:Agent[];provider:strin
   setError("");
   async function refresh(){
    try{
-    const [workers,budget,approvals,audit,observations,groups]=await Promise.all([request<WorkerSnapshot>("/runtime/workers"),request<Budget>("/governance/budgets"),request<Approval[]>("/governance/approvals"),request<AuditEvent[]>("/governance/audit"),request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
-    if(active){setSnapshot({workers,budget,approvals,audit,observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
+    const [runtimeMetrics,workers,budget,approvals,audit,observations,groups]=await Promise.all([request<RuntimeMetrics>("/runtime/metrics"),request<WorkerSnapshot>("/runtime/workers"),request<Budget>("/governance/budgets"),request<Approval[]>("/governance/approvals"),request<AuditEvent[]>("/governance/audit"),request<Observation[]>("/tools/observations"),Promise.all(agents.map(async a=>Promise.all([listJobs(a.id),listSchedules(a.id)])))]);
+    if(active){setSnapshot({runtimeMetrics,workers,budget,approvals,audit,observations,jobs:groups.flatMap(g=>g[0]),schedules:groups.flatMap(g=>g[1]),at:Date.now()});setError("");}
    }catch(e){if(active)setError(errorMessage(e));}
    finally{if(active)timer=setTimeout(refresh,10000);}
   }
@@ -35,6 +36,8 @@ export function OperationsPanel({agents,provider}:{agents:Agent[];provider:strin
   {error&&<p role="alert" className="error">{error}</p>}
   <div className="operations-metrics"><article><small>Registered agents</small><strong>{agents.length}</strong></article>{(metrics??["Queued","Running","Failed / interrupted","Enabled schedules","Tool observations"].map(label=>[label,"—"])).map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</div>
   <div className="operations-streams"><article className="runtime-item"><span className="eyebrow">Inference execution</span><h3>Agent runtime</h3><Status tone="neutral">Provider: {provider}</Status><p>Queued and scheduled jobs require a separate worker. Job state is not a worker heartbeat.</p></article><article className="runtime-item"><span className="eyebrow">Independent execution</span><h3>Deterministic tools</h3><Status tone="neutral">No LLM required</Status><p>Observations are collected by a separate tool worker. Zero alarms does not prove resource health.</p></article></div>
+  <h3>Runtime telemetry</h3><p>Durable database totals, not rates or distributed traces.</p>
+  {snapshot&&<div className="operations-metrics">{[["Accepted unique events",snapshot.runtimeMetrics.event_count],["Dispatch checkpoints",snapshot.runtimeMetrics.checkpoint_count],["Retries scheduled",snapshot.runtimeMetrics.transition_counts.retry_scheduled??0],["Cancelled jobs",snapshot.runtimeMetrics.job_counts.cancelled??0],["Oldest due job (s)",snapshot.runtimeMetrics.oldest_due_age_seconds===null?"—":Math.round(snapshot.runtimeMetrics.oldest_due_age_seconds)]].map(([label,value])=><article key={label}><small>{label}</small><strong>{value}</strong></article>)}</div>}
   <h3>Background workers</h3><p>Recent 100 registrations. Heartbeat indicates presence, not provider health or job ownership.</p>
   {snapshot&&<><p>Heartbeat every {snapshot.workers.heartbeat_interval_seconds}s · Stale after {snapshot.workers.stale_after_seconds}s · {snapshot.workers.workers.filter(w=>w.status==="online").length} online in snapshot</p>{snapshot.workers.workers.length===0&&<p>No worker registered yet.</p>}
   <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Worker</th><th>Provider</th><th>Status</th><th>Started</th><th>Last heartbeat</th><th>Stopped</th></tr></thead><tbody>{snapshot.workers.workers.map(w=><tr key={w.id}><td>{w.id}</td><td>{w.provider}</td><td><Status tone={w.status==="online"?"success":w.status==="stale"?"warning":"neutral"}>{w.status}</Status></td><td>{new Date(w.started_at*1000).toLocaleString()}</td><td>{new Date(w.last_seen_at*1000).toLocaleString()}</td><td>{w.stopped_at===null?"—":new Date(w.stopped_at*1000).toLocaleString()}</td></tr>)}</tbody></table></div></>}
