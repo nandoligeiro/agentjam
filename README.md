@@ -236,3 +236,8 @@ AgentJam remains an experimental local-first platform. See [release gates](docs/
 ## Distribution evidence (developer preview)
 
 Build the non-root backend image with `docker build -t agentjam:dev .` and validate on a disposable Linux Docker host with `sh scripts/smoke-container.sh agentjam:dev`. The distribution workflow collects dependency inventory, vulnerability reports and image build evidence. No external ingress or production deployment is supported. Committed dependency locks, image digest pinning, full image SBOM, signed releases and registry publishing remain release gates. See [distribution baseline](docs/enterprise/DISTRIBUTION.md).
+
+
+## Enterprise identity pilot (loopback only)
+
+Install `uv sync --extra oidc`. Set `AGENTJAM_AUTH_MODE=oidc`, `AGENTJAM_OIDC_ISSUER`, `AGENTJAM_OIDC_AUDIENCE`, `AGENTJAM_OIDC_PUBLIC_KEY` (trusted RSA PEM path), `AGENTJAM_OIDC_KEY_ID` and `AGENTJAM_OIDC_SUBJECT_ROLES` (JSON mapping exact subjects to `viewer` or `operator`). Use a dedicated API audience with issuer-issued RS256 access tokens. No local token fallback. `GET /identity/me` reports role and hashed actor; operators can read `GET /governance/actors/audit`. Viewer only reads health and aggregate runtime metrics plus own identity. This is a pinned-key JWT pilot, not full SSO or resource-scoped RBAC. Keep loopback binding. See [ADR 0029](docs/adr/0029-enterprise-identity.md).

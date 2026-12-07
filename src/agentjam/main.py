@@ -14,7 +14,9 @@ from agentjam.modules.governance.approval_api import approval_router
 from agentjam.modules.governance.public import GovernedProvider
 from agentjam.adapters.http_security import LocalApiSecurity, configured_token
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from agentjam.adapters.identity import configured_authenticator
+from agentjam.adapters.actor_audit_sqlite import SQLiteActorAudit
 from pydantic import BaseModel, Field
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import TaskService
@@ -48,8 +50,19 @@ class TaskInput(BaseModel):
 def create_app(path: str | None = None):
     distribution = configured_distribution()
     app = FastAPI(title=distribution.spec.branding.name, version="0.1.0.dev0", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(LocalApiSecurity, token=configured_token())
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
+    actor_audit=SQLiteActorAudit(store)
+    app.add_middleware(LocalApiSecurity,authenticator=configured_authenticator(configured_token()),audit=actor_audit)
+
+    @app.get("/identity/me")
+    def identity(request: Request):
+        principal=request.state.principal
+        return {"actor_id":principal.actor_id,"role":principal.role.value}
+
+    @app.get("/governance/actors/audit")
+    def actor_events():
+        return actor_audit.recent()
+
     provider_name, raw_provider = configured_provider(distribution)
     context, provider = configured_context(store, raw_provider, distribution)
     audit = SQLiteAuditStore(store)
