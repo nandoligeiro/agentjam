@@ -1,4 +1,5 @@
 import sqlite3
+from agentjam.adapters.sqlite_migrations import migrate_core
 from contextlib import contextmanager
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import Task
@@ -7,13 +8,15 @@ class SQLiteStore:
     def __init__(self, path: str):
         self.path = path
         with self.connection() as db:
-            db.executescript("CREATE TABLE IF NOT EXISTS agents(id TEXT PRIMARY KEY,name TEXT NOT NULL,instructions TEXT NOT NULL); CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,agent_id TEXT NOT NULL REFERENCES agents(id),prompt TEXT NOT NULL,result TEXT NOT NULL);")
+            migrate_core(db)
 
     @contextmanager
     def connection(self):
-        db = sqlite3.connect(self.path)
+        db = sqlite3.connect(self.path, timeout=5)
         try:
             db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA busy_timeout=5000")
+            db.execute("PRAGMA synchronous=FULL")
             with db:
                 yield db
         finally:
