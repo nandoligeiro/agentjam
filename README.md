@@ -221,3 +221,8 @@ Observations expose version 1 numeric measurements and retain legacy alarm_count
 ## Agent intelligence foundation
 
 Agent-scoped memory supports note, fact, preference, decision and lesson labels. `GET /agents/{agent_id}/memory/search?q=...` searches by lexical overlap; `GET /agents/{agent_id}/skills/recommendations?q=...` recommends catalog names without automatically selecting skills. Context retains selected skills and ranks up to ten complete memories within the existing serialized reference-material character budget. No extra inference or vector database required. See [ADR 0027](docs/adr/0027-agent-intelligence-foundation.md).
+
+
+## Durable goal orchestration
+
+Authenticated `POST /agents/{agent_id}/goals` creates an operator-authored objective, success criteria and 1–10 sequential steps (`agent_id`, `prompt`). Use `GET /agents/{agent_id}/goals` to inspect progress and `POST /agents/{agent_id}/goals/{goal_id}/start`, `/stop` or `/complete` for lifecycle actions. The worker reconciles successful steps and queues the next assigned agent under existing runtime governance. Failed or interrupted jobs block progression. All successful steps lead to operator review, not automatic goal completion. Stop prevents future steps but does not cancel jobs already queued or running. See [ADR 0028](docs/adr/0028-goal-orchestration.md).
