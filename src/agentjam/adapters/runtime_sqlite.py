@@ -1,7 +1,8 @@
 from uuid import uuid4
 import time
+import math
 from agentjam.adapters.sqlite import SQLiteStore
-from agentjam.modules.runtime.public import Job, Schedule, JobTransition
+from agentjam.modules.runtime.public import Job, Schedule, JobTransition, JobLease
 
 _JOB_FIELDS = "id,agent_id,prompt,status,due_at,result,error"
 _SCHEDULE_FIELDS = "id,agent_id,prompt,interval_seconds,next_at,enabled"
@@ -18,6 +19,13 @@ class SQLiteRuntimeStore:
                     due_at REAL NOT NULL, result TEXT, error TEXT, deadline REAL,
                     schedule_id TEXT
                 );
+                CREATE TABLE IF NOT EXISTS runtime_job_leases (
+                    fence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT NOT NULL REFERENCES runtime_jobs(id),
+                    worker_id TEXT NOT NULL,
+                    deadline REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS runtime_job_lease_job ON runtime_job_leases(job_id,fence);
                 CREATE TABLE IF NOT EXISTS runtime_job_transitions (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     job_id TEXT NOT NULL REFERENCES runtime_jobs(id),
@@ -56,7 +64,9 @@ class SQLiteRuntimeStore:
             return [Job(*row) for row in db.execute(
                 f"SELECT {_JOB_FIELDS} FROM runtime_jobs WHERE agent_id=? ORDER BY rowid", (agent_id,))]
 
-    def claim(self, now, deadline):
+    def claim(self, now, deadline, worker_id):
+        if not worker_id or not math.isfinite(now) or not math.isfinite(deadline) or deadline<=now:
+            raise ValueError("Invalid job lease")
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM runtime_jobs WHERE status='running' LIMIT 1").fetchone():
@@ -66,16 +76,24 @@ class SQLiteRuntimeStore:
                 return None
             db.execute("UPDATE runtime_jobs SET status='running',deadline=? WHERE id=?", (deadline,row[0]))
             self._event(db,row[0],"queued","running",now,"claimed")
-            return Job(row[0],row[1],row[2],"running",row[4])
+            fence=db.execute("INSERT INTO runtime_job_leases(job_id,worker_id,deadline) VALUES(?,?,?)",(row[0],worker_id,deadline)).lastrowid
+            return JobLease(Job(row[0],row[1],row[2],"running",row[4]),worker_id,fence,deadline)
 
-    def finish(self, job_id, result, error):
+    def finish(self, lease, result, error, now):
+        if not math.isfinite(now):
+            raise ValueError("Invalid completion time")
+        job_id=lease.job.id
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             status = "failed" if error is not None else "succeeded"
-            changed = db.execute("UPDATE runtime_jobs SET status=?,result=?,error=?,deadline=NULL WHERE id=? AND status='running'",
-                                 (status,result,error,job_id)).rowcount
+            changed = db.execute("""UPDATE runtime_jobs SET status=?,result=?,error=?,deadline=NULL
+                WHERE id=? AND status='running' AND deadline>? AND deadline=?
+                AND EXISTS (SELECT 1 FROM runtime_job_leases l WHERE l.job_id=runtime_jobs.id
+                    AND l.fence=? AND l.worker_id=? AND l.deadline=runtime_jobs.deadline
+                    AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=runtime_jobs.id))""",
+                (status,result,error,job_id,now,lease.deadline,lease.fence,lease.worker_id)).rowcount
             if changed:
-                self._event(db,job_id,"running",status,time.time(),"completed" if status=="succeeded" else "execution_failed")
+                self._event(db,job_id,"running",status,now,"completed" if status=="succeeded" else "execution_failed")
             if changed and status == "succeeded":
                 db.execute("INSERT INTO tasks(id,agent_id,prompt,result) SELECT id,agent_id,prompt,result FROM runtime_jobs WHERE id=?", (job_id,))
             return bool(changed)
