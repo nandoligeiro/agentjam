@@ -56,6 +56,10 @@ class Schedule:
 class RuntimeRepository(Protocol):
     def enqueue(self, job: Job) -> None: ...
     def list_jobs(self, agent_id: str) -> list[Job]: ...
+    def checkpoint(self, lease: JobLease, stage: str, now: float) -> bool: ...
+    def checkpoints(self, agent_id: str, job_id: str) -> list[dict] | None: ...
+    def enqueue_event(self, job: Job, source: str, event_id: str) -> tuple[str, bool]: ...
+    def metrics(self, now: float) -> dict: ...
     def control_requested(self, lease: JobLease) -> bool: ...
     def interrupt(self, lease: JobLease, now: float) -> bool: ...
     def cancel(self, agent_id: str, job_id: str, now: float) -> str | None: ...
@@ -81,6 +85,11 @@ class Runtime:
         job = Job(str(uuid4()), agent_id, prompt, "queued", due_at)
         self.repository.enqueue(job)
         return job
+
+    def enqueue_event(self, agent_id: str, prompt: str, source: str, event_id: str, now: float):
+        if self.agents.get_agent(agent_id) is None:
+            raise LookupError(agent_id)
+        return self.repository.enqueue_event(Job(str(uuid4()),agent_id,prompt,"queued",now),source,event_id)
 
     def schedule(self, agent_id: str, prompt: str, interval_seconds: int, now: float) -> Schedule:
         if self.agents.get_agent(agent_id) is None:
@@ -109,6 +118,9 @@ class Runtime:
             if agent is None:
                 raise LookupError(job.agent_id)
             control=ExecutionControl(started+lease_seconds,lambda: self.repository.control_requested(lease))
+            control.check()
+            if not self.repository.checkpoint(lease,"dispatch_pending",now+time.monotonic()-started):
+                raise ExecutionInterrupted("Checkpoint rejected")
             result = execute_controlled(self.provider,agent,job.prompt,control)
         except ExecutionInterrupted:
             if not self.repository.interrupt(lease,now+time.monotonic()-started):
