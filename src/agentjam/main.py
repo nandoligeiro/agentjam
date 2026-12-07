@@ -56,7 +56,12 @@ def create_app(path: str | None = None):
     app.include_router(approval_router(ManualApprovals(store, store, context, approved_provider, SQLiteApprovalStore(store))))
     app.include_router(context_router(store, context))
     service = TaskService(store, store, provider)
-    app.include_router(runtime_router(Runtime(store, SQLiteRuntimeStore(store), provider)))
+    runtime_store=SQLiteRuntimeStore(store)
+    app.include_router(runtime_router(Runtime(store, runtime_store, provider)))
+
+    @app.get("/runtime/metrics")
+    def runtime_metrics():
+        return runtime_store.metrics(time.time())
     app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
 
     app.include_router(tools_router(SQLiteObservationStore(store)))
