@@ -30,13 +30,13 @@ def main():
     store = SQLiteStore(os.getenv("AGENTJAM_DB", "agentjam.db"))
     _, provider = configured_context(store, provider, distribution)
     provider = governed_provider(name, provider, SQLiteAuditStore(store), "worker", configured_budget(store))
-    runtime = Runtime(store, SQLiteRuntimeStore(store), provider)
     stop = Event()
     def shutdown(*_):
         stop.set()
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
     with WorkerHeartbeat(SQLiteWorkerRegistry(store),name,stop) as presence:
+        runtime = Runtime(store, SQLiteRuntimeStore(store), provider,worker_id=presence.id)
         logging.info("AgentJam worker started (%s, %s)", name,presence.id)
         while not stop.is_set():
             if not runtime.tick(time.time(), timeout + 60):
