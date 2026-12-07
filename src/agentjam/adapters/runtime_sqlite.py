@@ -19,6 +19,19 @@ class SQLiteRuntimeStore:
                     due_at REAL NOT NULL, result TEXT, error TEXT, deadline REAL,
                     schedule_id TEXT
                 );
+                CREATE TABLE IF NOT EXISTS runtime_checkpoints (
+                    fence INTEGER NOT NULL REFERENCES runtime_job_leases(fence),
+                    stage TEXT NOT NULL CHECK(stage IN ('dispatch_pending')),
+                    occurred_at REAL NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1,
+                    PRIMARY KEY(fence,stage)
+                );
+                CREATE TABLE IF NOT EXISTS runtime_events (
+                    agent_id TEXT NOT NULL REFERENCES agents(id),
+                    source TEXT NOT NULL, event_id TEXT NOT NULL,
+                    job_id TEXT NOT NULL REFERENCES runtime_jobs(id),
+                    PRIMARY KEY(agent_id,source,event_id)
+                );
                 CREATE TABLE IF NOT EXISTS runtime_job_cancellations (
                     job_id TEXT PRIMARY KEY REFERENCES runtime_jobs(id),
                     requested_at REAL NOT NULL,
@@ -63,6 +76,56 @@ class SQLiteRuntimeStore:
             db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at) VALUES(?,?,?,?,?)",
                        (job.id, job.agent_id, job.prompt, job.status, job.due_at))
             self._event(db,job.id,None,"queued",time.time(),"manual_enqueue")
+
+    def checkpoint(self, lease, stage, now):
+        if stage!="dispatch_pending" or not math.isfinite(now):
+            raise ValueError("Invalid checkpoint")
+        with self.store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed=db.execute("""INSERT OR IGNORE INTO runtime_checkpoints(fence,stage,occurred_at)
+                SELECT l.fence,?,? FROM runtime_job_leases l JOIN runtime_jobs j ON j.id=l.job_id
+                WHERE j.id=? AND j.status='running' AND j.deadline>? AND j.deadline=?
+                AND l.deadline=j.deadline AND l.fence=? AND l.worker_id=?
+                AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=j.id)
+                AND NOT EXISTS (SELECT 1 FROM runtime_job_cancellations c WHERE c.job_id=j.id)""",
+                (stage,now,lease.id,now,lease.deadline,lease.fence,lease.worker_id)).rowcount
+            return bool(changed)
+
+    def checkpoints(self, agent_id, job_id):
+        with self.store.connection() as db:
+            if not db.execute("SELECT 1 FROM runtime_jobs WHERE id=? AND agent_id=?",(job_id,agent_id)).fetchone():
+                return None
+            return [dict(zip(("fence","stage","occurred_at","version"),row)) for row in db.execute(
+                """SELECT c.fence,c.stage,c.occurred_at,c.version FROM runtime_checkpoints c
+                JOIN runtime_job_leases l ON l.fence=c.fence WHERE l.job_id=? ORDER BY c.fence""",(job_id,))]
+
+    def enqueue_event(self, job, source, event_id):
+        with self.store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            previous=db.execute("""SELECT e.job_id,j.prompt FROM runtime_events e JOIN runtime_jobs j ON j.id=e.job_id
+                WHERE e.agent_id=? AND e.source=? AND e.event_id=?""",(job.agent_id,source,event_id)).fetchone()
+            if previous:
+                if previous[1]!=job.prompt:
+                    raise ValueError("Event identity already used with different input")
+                return previous[0],False
+            db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at) VALUES(?,?,?,'queued',?)",
+                       (job.id,job.agent_id,job.prompt,job.due_at))
+            db.execute("INSERT INTO runtime_events VALUES(?,?,?,?)",(job.agent_id,source,event_id,job.id))
+            self._event(db,job.id,None,"queued",job.due_at,"event_received")
+            return job.id,True
+
+    def metrics(self, now):
+        with self.store.connection() as db:
+            db.execute("BEGIN")
+            counts=dict(db.execute("""SELECT CASE WHEN j.status='interrupted' AND c.cancelled_before_dispatch=1
+                THEN 'cancelled' ELSE j.status END AS state,COUNT(*) FROM runtime_jobs j
+                LEFT JOIN runtime_job_cancellations c ON c.job_id=j.id GROUP BY state"""))
+            reasons=dict(db.execute("SELECT reason,COUNT(*) FROM runtime_job_transitions GROUP BY reason"))
+            due=db.execute("SELECT MIN(due_at) FROM runtime_jobs WHERE status='queued' AND due_at<=?",(now,)).fetchone()[0]
+            return {"observed_at":now,"job_counts":counts,"transition_counts":reasons,
+                    "oldest_due_age_seconds":None if due is None else max(0,now-due),
+                    "event_count":db.execute("SELECT COUNT(*) FROM runtime_events").fetchone()[0],
+                    "checkpoint_count":db.execute("SELECT COUNT(*) FROM runtime_checkpoints").fetchone()[0]}
 
     def control_requested(self, lease):
         with self.store.connection() as db:
