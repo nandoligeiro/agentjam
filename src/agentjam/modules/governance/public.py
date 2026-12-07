@@ -30,7 +30,7 @@ class Policy:
     profile: ExecutionProfile = ExecutionProfile.ASSISTED
 
     def decide(self, agent_id: str, capability: str) -> Decision:
-        if not self.profile.permits_provider(capability):
+        if capability.startswith("provider.") and not self.profile.permits_provider(capability):
             return Decision.DENY
         return self.rules.get(agent_id, {}).get(
             capability, self.defaults.get(capability, Decision.DENY)
