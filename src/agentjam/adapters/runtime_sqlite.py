@@ -1,6 +1,7 @@
 from uuid import uuid4
+import time
 from agentjam.adapters.sqlite import SQLiteStore
-from agentjam.modules.runtime.public import Job, Schedule
+from agentjam.modules.runtime.public import Job, Schedule, JobTransition
 
 _JOB_FIELDS = "id,agent_id,prompt,status,due_at,result,error"
 _SCHEDULE_FIELDS = "id,agent_id,prompt,interval_seconds,next_at,enabled"
@@ -17,6 +18,13 @@ class SQLiteRuntimeStore:
                     due_at REAL NOT NULL, result TEXT, error TEXT, deadline REAL,
                     schedule_id TEXT
                 );
+                CREATE TABLE IF NOT EXISTS runtime_job_transitions (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    job_id TEXT NOT NULL REFERENCES runtime_jobs(id),
+                    previous_status TEXT, status TEXT NOT NULL,
+                    occurred_at REAL NOT NULL, reason TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS runtime_job_history ON runtime_job_transitions(job_id,sequence);
                 CREATE INDEX IF NOT EXISTS runtime_jobs_due ON runtime_jobs(status,due_at);
                 CREATE TABLE IF NOT EXISTS runtime_schedules (
                     id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES agents(id),
@@ -25,10 +33,23 @@ class SQLiteRuntimeStore:
                 );
             """)
 
+    @staticmethod
+    def _event(db, job_id, previous, status, occurred_at, reason):
+        db.execute("INSERT INTO runtime_job_transitions(job_id,previous_status,status,occurred_at,reason) VALUES(?,?,?,?,?)",
+                   (job_id,previous,status,occurred_at,reason))
+
+    def history(self, agent_id, job_id):
+        with self.store.connection() as db:
+            if not db.execute("SELECT 1 FROM runtime_jobs WHERE id=? AND agent_id=?",(job_id,agent_id)).fetchone():
+                return None
+            return [JobTransition(*row) for row in db.execute(
+                "SELECT sequence,job_id,previous_status,status,occurred_at,reason FROM runtime_job_transitions WHERE job_id=? ORDER BY sequence",(job_id,))]
+
     def enqueue(self, job):
         with self.store.connection() as db:
             db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at) VALUES(?,?,?,?,?)",
                        (job.id, job.agent_id, job.prompt, job.status, job.due_at))
+            self._event(db,job.id,None,"queued",time.time(),"manual_enqueue")
 
     def list_jobs(self, agent_id):
         with self.store.connection() as db:
@@ -44,6 +65,7 @@ class SQLiteRuntimeStore:
             if not row:
                 return None
             db.execute("UPDATE runtime_jobs SET status='running',deadline=? WHERE id=?", (deadline,row[0]))
+            self._event(db,row[0],"queued","running",now,"claimed")
             return Job(row[0],row[1],row[2],"running",row[4])
 
     def finish(self, job_id, result, error):
@@ -52,13 +74,20 @@ class SQLiteRuntimeStore:
             status = "failed" if error is not None else "succeeded"
             changed = db.execute("UPDATE runtime_jobs SET status=?,result=?,error=?,deadline=NULL WHERE id=? AND status='running'",
                                  (status,result,error,job_id)).rowcount
+            if changed:
+                self._event(db,job_id,"running",status,time.time(),"completed" if status=="succeeded" else "execution_failed")
             if changed and status == "succeeded":
                 db.execute("INSERT INTO tasks(id,agent_id,prompt,result) SELECT id,agent_id,prompt,result FROM runtime_jobs WHERE id=?", (job_id,))
             return bool(changed)
 
     def interrupt_expired(self, now):
         with self.store.connection() as db:
-            return db.execute("UPDATE runtime_jobs SET status='interrupted',error='Execution outcome unknown; review before resubmitting',deadline=NULL WHERE status='running' AND deadline<=?", (now,)).rowcount
+            db.execute("BEGIN IMMEDIATE")
+            rows=db.execute("SELECT id FROM runtime_jobs WHERE status='running' AND deadline<=?",(now,)).fetchall()
+            for (job_id,) in rows:
+                db.execute("UPDATE runtime_jobs SET status='interrupted',error='Execution outcome unknown; review before resubmitting',deadline=NULL WHERE id=?",(job_id,))
+                self._event(db,job_id,"running","interrupted",now,"deadline_expired")
+            return len(rows)
 
     def add_schedule(self, schedule):
         with self.store.connection() as db:
@@ -81,7 +110,9 @@ class SQLiteRuntimeStore:
             rows = db.execute("SELECT id,agent_id,prompt,interval_seconds,next_at FROM runtime_schedules WHERE enabled=1 AND next_at<=?", (now,)).fetchall()
             for sid, aid, prompt, interval, due in rows:
                 if not db.execute("SELECT 1 FROM runtime_jobs WHERE schedule_id=? AND status IN ('queued','running')", (sid,)).fetchone():
-                    db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at,schedule_id) VALUES(?,?,?,'queued',?,?)", (str(uuid4()),aid,prompt,now,sid))
+                    job_id=str(uuid4())
+                    db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at,schedule_id) VALUES(?,?,?,'queued',?,?)", (job_id,aid,prompt,now,sid))
+                    self._event(db,job_id,None,"queued",now,"schedule_materialized")
                     count += 1
                 next_at = due + (int((now-due)//interval)+1)*interval
                 db.execute("UPDATE runtime_schedules SET next_at=? WHERE id=?", (next_at,sid))
