@@ -1,0 +1,5 @@
+# ADR 0034 — Enterprise workspace consolidation
+
+Expose existing goal orchestration through explicit draft, start, stop-future-steps and review/complete actions. The server remains the authority; no autonomous planning or cancellation of already queued jobs is implied. The administration workspace shows current actor role, admission audit, API configuration, readiness and rolling SLI using independent result handling. Configuration is read-only and deliberately excludes paths, credentials and raw policy rules. It describes the API, not worker configuration attestation. Browser accepts authorized JWTs or local tokens in memory; viewer remains API-only. Existing authorization and loopback boundaries remain unchanged. Navigation and detail layout improvements retain the existing design system. Full browser interaction/accessibility validation remains outstanding.
+
+SQLite standalone and PostgreSQL distributed are separate deployment profiles. PostgreSQL is required only for the proposed distributed profile, not standalone enterprise adoption. Production gates remain evidence-based.
