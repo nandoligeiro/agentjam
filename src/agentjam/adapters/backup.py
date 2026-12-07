@@ -26,6 +26,9 @@ def backup_database(source: Path,destination: Path):
     try:
         with closing(_open_readonly(source)) as original, closing(sqlite3.connect(destination)) as target:
             original.backup(target)
+        # Persist the completed database before reporting success.
+        with destination.open("rb") as stream:
+            os.fsync(stream.fileno())
         verify_database(destination)
     except BaseException:
         destination.unlink(missing_ok=True)
