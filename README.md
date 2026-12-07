@@ -241,3 +241,8 @@ Build the non-root backend image with `docker build -t agentjam:dev .` and valid
 ## Enterprise identity pilot (loopback only)
 
 Install `uv sync --extra oidc`. Set `AGENTJAM_AUTH_MODE=oidc`, `AGENTJAM_OIDC_ISSUER`, `AGENTJAM_OIDC_AUDIENCE`, `AGENTJAM_OIDC_PUBLIC_KEY` (trusted RSA PEM path), `AGENTJAM_OIDC_KEY_ID` and `AGENTJAM_OIDC_SUBJECT_ROLES` (JSON mapping exact subjects to `viewer` or `operator`). Use a dedicated API audience with issuer-issued RS256 access tokens. No local token fallback. `GET /identity/me` reports role and hashed actor; operators can read `GET /governance/actors/audit`. Viewer only reads health and aggregate runtime metrics plus own identity. This is a pinned-key JWT pilot, not full SSO or resource-scoped RBAC. Keep loopback binding. See [ADR 0029](docs/adr/0029-enterprise-identity.md).
+
+
+## PostgreSQL persistence pilot
+
+The optional `postgres` extra provides a standalone agent/task repository adapter with transactional, checksummed schema migrations. The full application still uses SQLite; do not split runtime state across database engines. CI exercises the repository contract against a disposable PostgreSQL 17 service. See [ADR 0030](docs/adr/0030-postgres-persistence-pilot.md) for limitations and migration requirements.

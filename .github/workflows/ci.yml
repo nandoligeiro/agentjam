@@ -19,6 +19,32 @@ jobs:
       - run: pip install -e '.[dev]'
       - run: pip check
       - run: pytest
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: agentjam_test
+          POSTGRES_PASSWORD: synthetic_test_only
+          POSTGRES_DB: agentjam_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentjam_test -d agentjam_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AGENTJAM_TEST_POSTGRES_DSN: postgresql://agentjam_test:synthetic_test_only@127.0.0.1:5432/agentjam_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -e '.[dev,postgres]'
+      - run: pytest tests/test_postgres_repository.py
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
