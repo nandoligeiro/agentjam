@@ -11,6 +11,7 @@ from agentjam.modules.governance.budget import ExecutionBudget, BudgetExceeded, 
 from agentjam.modules.agents.public import Agent
 from agentjam.modules.tasks.public import Provider
 from agentjam.modules.tasks.control import ExecutionControl, execute_controlled
+from agentjam.modules.governance.profiles import ExecutionProfile
 
 class Decision(str, Enum):
     ALLOW = "allow"
@@ -26,14 +27,17 @@ class ExecutionBlocked(RuntimeError):
 class Policy:
     rules: Mapping[str, Mapping[str, Decision]]
     defaults: Mapping[str, Decision]
+    profile: ExecutionProfile = ExecutionProfile.ASSISTED
 
     def decide(self, agent_id: str, capability: str) -> Decision:
+        if not self.profile.permits_provider(capability):
+            return Decision.DENY
         return self.rules.get(agent_id, {}).get(
             capability, self.defaults.get(capability, Decision.DENY)
         )
 
     def version(self) -> str:
-        payload = {"rules": {agent: {key: value.value for key,value in rules.items()} for agent,rules in self.rules.items()},
+        payload = {"profile": self.profile.value, "rules": {agent: {key: value.value for key,value in rules.items()} for agent,rules in self.rules.items()},
                    "defaults": {key: value.value for key,value in self.defaults.items()}}
         return hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
