@@ -2,12 +2,14 @@
 import argparse
 import json
 import os
+from agentjam.adapters.execution_security import configured_workload
 import time
 from dataclasses import asdict
 from agentjam.adapters.sqlite import SQLiteStore
 from agentjam.adapters.tool_config import configured_registry
 
 def main():
+    configured_workload("tool-worker")
     parser = argparse.ArgumentParser(description="Run a configured deterministic tool")
     parser.add_argument("--tool",default="mock.alarm-count")
     parser.add_argument("--interval",type=int,default=0,help="0 for one run; minimum 300 seconds for recurring AWS queries")
