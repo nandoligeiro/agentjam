@@ -186,3 +186,8 @@ Each inference worker registers a unique instance ID and sends a heartbeat every
 ## Job leases and fencing
 
 Background claims persist worker ownership, a fixed deadline and a monotonic SQLite fence. Only the current unexpired lease can commit a terminal job state and result. Expiry does not terminate providers or authorize replay. Stop older processes before upgrading. See [ADR 0020](docs/adr/0020-job-lease-fencing.md); external fencing and distributed execution remain out of scope.
+
+
+## Safe runtime retry
+
+`AGENTJAM_RETRY_MAX_ATTEMPTS` defaults to `1` (no retry), accepts 1–5, and should match across workers. Only explicit trusted adapter `RetryableProviderError` pre-dispatch failures qualify. Built-in providers currently never emit this signal. Retry uses persistent due times, exponential equal jitter and new fenced claims, rechecking governance and budgets for each attempt. Unknown outcomes, timeout and policy failures are not automatically retried. See [ADR 0021](docs/adr/0021-safe-runtime-retry.md).
