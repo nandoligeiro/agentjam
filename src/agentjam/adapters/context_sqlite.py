@@ -17,6 +17,9 @@ class SQLiteContextStore:
                 );
                 CREATE INDEX IF NOT EXISTS memory_agent_time ON agent_memory(agent_id,created_at);
             """)
+            columns={row[1] for row in db.execute("PRAGMA table_info(agent_memory)")}
+            if "kind" not in columns:
+                db.execute("ALTER TABLE agent_memory ADD COLUMN kind TEXT NOT NULL DEFAULT 'note'")
 
     def selected_skills(self, agent_id):
         with self.store.connection() as db:
@@ -33,15 +36,15 @@ class SQLiteContextStore:
     def list_memory(self, agent_id):
         with self.store.connection() as db:
             return [Memory(*row) for row in db.execute(
-                "SELECT id,agent_id,text,created_at FROM agent_memory WHERE agent_id=? ORDER BY created_at DESC,rowid DESC",(agent_id,))]
+                "SELECT id,agent_id,text,created_at,kind FROM agent_memory WHERE agent_id=? ORDER BY created_at DESC,rowid DESC",(agent_id,))]
 
     def add_memory(self, memory):
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT count(*) FROM agent_memory WHERE agent_id=?",(memory.agent_id,)).fetchone()[0]>=100:
                 raise ValueError("Memory limit reached; delete an entry first")
-            db.execute("INSERT INTO agent_memory VALUES(?,?,?,?)",
-                       (memory.id,memory.agent_id,memory.text,memory.created_at))
+            db.execute("INSERT INTO agent_memory(id,agent_id,text,created_at,kind) VALUES(?,?,?,?,?)",
+                       (memory.id,memory.agent_id,memory.text,memory.created_at,memory.kind))
 
     def delete_memory(self, agent_id,memory_id):
         with self.store.connection() as db:
