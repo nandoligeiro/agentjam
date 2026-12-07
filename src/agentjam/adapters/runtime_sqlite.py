@@ -21,7 +21,8 @@ class SQLiteRuntimeStore:
                 );
                 CREATE TABLE IF NOT EXISTS runtime_job_cancellations (
                     job_id TEXT PRIMARY KEY REFERENCES runtime_jobs(id),
-                    requested_at REAL NOT NULL
+                    requested_at REAL NOT NULL,
+                    cancelled_before_dispatch INTEGER NOT NULL DEFAULT 0 CHECK(cancelled_before_dispatch IN (0,1))
                 );
                 CREATE TABLE IF NOT EXISTS runtime_job_leases (
                     fence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,7 +76,7 @@ class SQLiteRuntimeStore:
                 return "already_requested"
             if row[0] not in ("queued","running"):
                 return "terminal"
-            db.execute("INSERT INTO runtime_job_cancellations VALUES(?,?)",(job_id,now))
+            db.execute("INSERT INTO runtime_job_cancellations(job_id,requested_at,cancelled_before_dispatch) VALUES(?,?,?)",(job_id,now,int(row[0]=="queued")))
             if row[0]=="queued":
                 # Existing CHECK constraint is preserved; API projects this as cancelled.
                 db.execute("UPDATE runtime_jobs SET status='interrupted',error='Cancelled before next dispatch',deadline=NULL WHERE id=?",(job_id,))
@@ -87,8 +88,7 @@ class SQLiteRuntimeStore:
     def list_jobs(self, agent_id):
         with self.store.connection() as db:
             rows=db.execute("""SELECT j.id,j.agent_id,j.prompt,
-                CASE WHEN j.status='interrupted' AND j.error='Cancelled before next dispatch'
-                    AND c.job_id IS NOT NULL THEN 'cancelled' ELSE j.status END,
+                CASE WHEN j.status='interrupted' AND c.cancelled_before_dispatch=1 THEN 'cancelled' ELSE j.status END,
                 j.due_at,j.result,j.error,c.requested_at
                 FROM runtime_jobs j LEFT JOIN runtime_job_cancellations c ON c.job_id=j.id
                 WHERE j.agent_id=? ORDER BY j.rowid""",(agent_id,))
@@ -147,6 +147,7 @@ class SQLiteRuntimeStore:
                         AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=runtime_jobs.id))""",
                     (lease.id,now,lease.deadline,lease.fence,lease.worker_id)).rowcount
                 if changed:
+                    db.execute("UPDATE runtime_job_cancellations SET cancelled_before_dispatch=1 WHERE job_id=?",(lease.id,))
                     self._event(db,lease.id,"running","cancelled",now,"cancelled_before_retry")
                 return bool(changed)
             changed=db.execute("""UPDATE runtime_jobs SET status='queued',due_at=?,deadline=NULL,result=NULL,error=NULL
