@@ -82,6 +82,14 @@ def create_app(path: str | None = None):
     runtime_store=SQLiteRuntimeStore(store)
     app.include_router(runtime_router(Runtime(store, runtime_store, provider)))
 
+    @app.get("/operations/configuration")
+    def operational_configuration():
+        return {"provider":provider_name,"profile":provider.policy.profile.value,
+                "posture":os.getenv("AGENTJAM_SECURITY_POSTURE","development"),
+                "auth_mode":os.getenv("AGENTJAM_AUTH_MODE","local"),
+                "storage":"sqlite-standalone","trace_mode":os.getenv("AGENTJAM_TRACE_MODE","off"),
+                "policy_version":provider.policy.version()}
+
     @app.get("/metrics")
     def export_metrics():
         return Response(telemetry.prometheus()+prometheus(snapshot(store)),media_type="text/plain; version=0.0.4")
