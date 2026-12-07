@@ -1,6 +1,7 @@
 """Offline ACP fixture runner using a trusted local Docker daemon."""
 import asyncio
 import re
+import json
 from pathlib import Path
 from uuid import uuid4
 from agentjam.adapters.acp import AcpProvider
@@ -26,11 +27,32 @@ class DockerAcpProvider(AcpProvider):
                 "--memory=256m", "--memory-swap=256m", "--cpus=1",
                 "--pids-limit=64", "--ulimit", "nofile=256:256",
                 "--ipc=none", "--init", "--log-driver=none",
+                "--ulimit", "core=0:0", "--ulimit", "fsize=33554432:33554432",
+                "--label", "org.agentjam.execution=offline-acp",
                 "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777",
                 "--tmpfs", "/workspace:rw,noexec,nosuid,nodev,size=32m,mode=1777",
                 "--workdir=/workspace", "--env", "HOME=/tmp", self.image)
 
+    async def _verify_image(self):
+        # Reject image-declared volumes: Docker would create writable mounts.
+        process=await asyncio.create_subprocess_exec(
+            *self.command,"--host","unix:///var/run/docker.sock","image","inspect",
+            "--format","{{json .Config.Volumes}}",self.image,
+            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL,
+            env=minimal_process_environment())
+        try:
+            output,_=await asyncio.wait_for(process.communicate(),5)
+            if process.returncode or len(output)>4096 or json.loads(output) not in (None,{}):
+                raise ProviderError("Container image verification failed")
+        except (ValueError,TimeoutError):
+            raise ProviderError("Container image verification failed") from None
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await asyncio.wait_for(process.wait(),5)
+
     async def _execute(self, agent, prompt):
+        await self._verify_image()
         name = "agentjam-" + uuid4().hex
         try:
             return await self._turn(agent, prompt, self.container_args(name), "/workspace")

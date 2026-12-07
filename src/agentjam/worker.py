@@ -5,6 +5,7 @@ from agentjam.adapters.policy_config import governed_provider
 from agentjam.adapters.audit_sqlite import SQLiteAuditStore
 import math
 import os
+from agentjam.adapters.execution_security import configured_workload
 import signal
 import time
 from threading import Event
@@ -21,6 +22,7 @@ from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
 from agentjam.adapters.worker_presence import WorkerHeartbeat
 
 def main():
+    configured_workload("worker")
     logging.basicConfig(level=logging.INFO)
     distribution = configured_distribution()
     name, provider = configured_provider(distribution)

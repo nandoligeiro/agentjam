@@ -1,4 +1,5 @@
 import os
+from agentjam.adapters.execution_security import security_posture
 import shlex
 from pathlib import Path
 from agentjam.adapters.acp import AcpProvider
@@ -7,6 +8,7 @@ import math
 from agentjam.adapters.mock import MockProvider
 
 def configured_provider(distribution=None):
+    posture=security_posture()
     default = distribution.spec.provider.type if distribution else "mock"
     name = os.getenv("AGENTJAM_PROVIDER", default)
     if name == "mock":
@@ -26,6 +28,8 @@ def configured_provider(distribution=None):
             Path(os.environ["AGENTJAM_DOCKER_CLI"]),
             os.environ["AGENTJAM_ACP_IMAGE"],
             Path(os.environ["AGENTJAM_WORKSPACE"]), timeout)
+    if posture=="restricted":
+        raise ValueError("Restricted posture prohibits native ACP")
     if isolation != "native":
         raise ValueError("Unknown ACP isolation mode")
     if os.getenv("AGENTJAM_ALLOW_UNSANDBOXED_ACP") != "true":

@@ -1,4 +1,5 @@
 import os
+from agentjam.adapters.execution_security import security_posture
 from pathlib import Path
 import re
 from agentjam.adapters.tool_aws_cli import AwsAlarmTool, MockAlarmTool
@@ -9,6 +10,9 @@ from agentjam.modules.tools.identity import ExpectedIdentity, IntegrationIdentit
 from agentjam.adapters.policy_config import configured_profile
 
 def configured_registry(store):
+    posture=security_posture()
+    if posture=="restricted" and (os.getenv("AGENTJAM_ENABLE_AWS_TOOL")=="true" or os.getenv("AGENTJAM_ENABLE_MCP_FIXTURE")=="true"):
+        raise ValueError("Restricted posture prohibits native external tool executables")
     tools = [MockAlarmTool()]
     identities = {}
     execution_profile = configured_profile()
