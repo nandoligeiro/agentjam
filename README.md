@@ -266,3 +266,8 @@ The Helm chart at `deploy/helm/agentjam` deploys one API and one worker in the s
 ## Enterprise workspace
 
 The Goals tab creates and manages bounded sequential plans, with explicit operator review and stop-future-steps semantics. Administration shows identity, effective API configuration, readiness, rolling job SLI and recent actor admission records. Configuration is read-only and redacted; access requires the operator role. SQLite remains the standalone runtime; PostgreSQL is an optional distributed topology pilot, not an installation prerequisite. See [ADR 0034](docs/adr/0034-enterprise-workspace.md).
+
+
+## Standalone reliability maintenance
+
+Stop all writers and verify external execution has stopped before offline maintenance. `python -m agentjam.maintenance inspect-recovery agentjam.db` reports aggregate unresolved jobs, reservations and worker registrations without modifying them. `python -m agentjam.maintenance retention agentjam.db --days 90` previews bounded deletion of old actor admission records and cleanly stopped worker registrations. Only add `--apply` after authorized retention review, backup and verification. No automatic job replay, reservation release or dedup deletion. Core SQLite migrations are checksummed and serialized; stop older binaries before upgrading. See [ADR 0035](docs/adr/0035-standalone-data-reliability.md).
