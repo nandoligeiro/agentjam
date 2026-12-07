@@ -28,6 +28,14 @@ def runtime_router(runtime: Runtime):
         verify(agent_id)
         return runtime.repository.list_jobs(agent_id)
 
+    @router.get("/jobs/{job_id}/history")
+    def history(agent_id: str, job_id: str):
+        verify(agent_id)
+        events=runtime.repository.history(agent_id,job_id)
+        if events is None:
+            raise HTTPException(404,"Job not found")
+        return events
+
     @router.post("/schedules", status_code=201)
     def schedule(agent_id: str, data: ScheduleInput):
         verify(agent_id)
