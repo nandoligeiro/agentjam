@@ -1,0 +1,9 @@
+# ADR 0035 — Standalone data and runtime reliability
+
+Status: proposed.
+
+Keep SQLite as the supported standalone persistence engine. Explicit five-second busy timeout, foreign key enforcement and FULL synchronous mode; retain the existing journal mode rather than automatically enabling WAL on unknown filesystems. Core agents/tasks schema now uses transactional checksummed migrations with serialization, legacy table-shape checks and an agent task index. Other module schemas remain additive constructors; serialize context and observation upgrades. This is not full application schema versioning or downgrade protection against old binaries. Stop old writers before upgrade.
+
+Offline maintenance adds inspect-recovery (aggregate counts only, no mutations or release of reservations) and bounded retention (dry run by default, explicit apply). Retention covers only old actor admission metadata and cleanly stopped worker registrations, up to 1000 rows per table per run. No automatic policy, audit deletion without operator approval, task/prompt deletion, dedup expiry, budget cleanup or job replay. Preserve audit according to organizational retention/export requirements before applying. Stop all writers, back up and verify before applying; CLI does not prove quiescence. Deletion does not securely erase storage or backups.
+
+Heartbeat failure now causes a nonzero worker exit after the synchronous execution returns, leaving an unclosed registration for investigation. Supervisor may restart the process; no automatic external-effect reconciliation or recovery of a stuck provider. Expired leases remain interrupted, active budget reservations remain fail-closed. Recovery tests cover backup/restore with in-flight state, migration concurrency and bounded retention. Real storage and recovery drills remain required.
