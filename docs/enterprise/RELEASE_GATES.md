@@ -10,6 +10,10 @@ Status: experimental local-first platform. No enterprise production certificatio
 | Controlled pilot | Approved isolated host, synthetic or explicitly authorized read-only data | Security review, backup/restore drill, operational owner, validated integration identity and cleanup |
 | Enterprise production | Authenticated shared service with scoped access | All applicable gates below independently verified |
 
+## Deployment profiles
+
+Standalone uses SQLite with one runtime worker and a supported single-host or single-pod topology. Distributed mode requires complete PostgreSQL transactional parity and validated distributed coordination; the current PostgreSQL adapter is a pilot only. PostgreSQL is not a mandatory prerequisite for standalone enterprise adoption. All applicable security, recovery, data protection and operational release gates still apply to either topology.
+
 ## Gate register
 
 | Gate | Required evidence | Owner role | Current state |
