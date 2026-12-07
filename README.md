@@ -191,3 +191,8 @@ Background claims persist worker ownership, a fixed deadline and a monotonic SQL
 ## Safe runtime retry
 
 `AGENTJAM_RETRY_MAX_ATTEMPTS` defaults to `1` (no retry), accepts 1–5, and should match across workers. Only explicit trusted adapter `RetryableProviderError` pre-dispatch failures qualify. Built-in providers currently never emit this signal. Retry uses persistent due times, exponential equal jitter and new fenced claims, rechecking governance and budgets for each attempt. Unknown outcomes, timeout and policy failures are not automatically retried. See [ADR 0021](docs/adr/0021-safe-runtime-retry.md).
+
+
+## Background job cancellation
+
+Authenticated `POST /agents/{agent_id}/jobs/{job_id}/cancel` cancels queued jobs or persists cancellation intent for running jobs. The Runtime workspace exposes both actions. A running request does not terminate the provider, release its lease or prove absence of external effects; completion is recorded as interrupted unless safe pre-dispatch retry cancellation is established. Existing lease expiry and ACP timeout remain unchanged. Disable recurring schedules separately. Stop older processes before upgrading. See [ADR 0022](docs/adr/0022-runtime-cancellation.md).
