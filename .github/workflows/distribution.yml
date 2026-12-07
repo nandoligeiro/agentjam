@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m venv .venv-evidence
-      - run: .venv-evidence/bin/python -m pip install '.[oidc,postgres]'
+      - run: .venv-evidence/bin/python -m pip install '.[oidc,postgres,observability]'
       - run: .venv-evidence/bin/python -m pip check
       - run: mkdir -p evidence && .venv-evidence/bin/python -m pip freeze --exclude-editable > evidence/python-resolved.txt
       - run: python -m pip install pip-audit
