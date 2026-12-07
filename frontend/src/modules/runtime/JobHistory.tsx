@@ -15,7 +15,7 @@ export function JobHistory({agentId,job}:{agentId:string;job:Job}){
     listJobHistory(agentId,job.id).then(data=>{if(active)setEvents(data);})
       .catch(e=>{if(active)setError(errorMessage(e));});
     return()=>{active=false;};
-  },[open,agentId,job.id,job.status,revision]);
+  },[open,agentId,job.id,job.status,job.cancellation_requested_at,revision]);
   return <div className="job-history">
     <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?"Hide history":"Execution history"}</button>
     {open&&<section aria-label="Execution history">
