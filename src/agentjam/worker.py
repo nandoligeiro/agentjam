@@ -1,5 +1,7 @@
 """Foreground worker; run under an approved service supervisor for persistence."""
 import logging
+from agentjam.adapters.telemetry import configured_telemetry
+from agentjam.modules.observability.public import measured
 from agentjam.adapters.budget_config import configured_budget
 from agentjam.adapters.policy_config import governed_provider
 from agentjam.adapters.audit_sqlite import SQLiteAuditStore
@@ -23,6 +25,7 @@ from agentjam.adapters.worker_presence import WorkerHeartbeat
 
 def main():
     configured_workload("worker")
+    telemetry=configured_telemetry("worker")
     logging.basicConfig(level=logging.INFO)
     distribution = configured_distribution()
     name, provider = configured_provider(distribution)
@@ -45,8 +48,17 @@ def main():
         goals=SQLiteGoalStore(store)
         logging.info("AgentJam worker started (%s, %s)", name,presence.id)
         while not stop.is_set():
-            goals.reconcile(time.time())
-            if not runtime.tick(time.time(), timeout + 60):
+            with measured(telemetry,"worker.reconcile"):
+                goals.reconcile(time.time())
+            started=time.monotonic()
+            with telemetry.span("worker.tick"):
+                try:
+                    processed=runtime.tick(time.time(), timeout + 60)
+                except Exception:
+                    telemetry.record("worker.tick","error",time.monotonic()-started)
+                    raise
+                telemetry.record("worker.tick","processed" if processed else "idle",time.monotonic()-started)
+            if not processed:
                 stop.wait(1)
         logging.info("AgentJam worker loop stopped (%s)",presence.id)
 

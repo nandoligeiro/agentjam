@@ -1,6 +1,9 @@
 import os
 from agentjam.adapters.execution_security import configured_workload
 import time
+from starlette.responses import Response, JSONResponse
+from agentjam.adapters.telemetry import configured_telemetry, HttpTelemetry
+from agentjam.adapters.operational_metrics import snapshot, prometheus, readiness
 from dataclasses import asdict
 from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
 from agentjam.modules.runtime.workers import HEARTBEAT_INTERVAL, STALE_AFTER
@@ -65,6 +68,8 @@ def create_app(path: str | None = None):
     def actor_events():
         return actor_audit.recent()
 
+    telemetry=configured_telemetry("api")
+    app.add_middleware(HttpTelemetry,telemetry=telemetry)
     provider_name, raw_provider = configured_provider(distribution)
     context, provider = configured_context(store, raw_provider, distribution)
     audit = SQLiteAuditStore(store)
@@ -76,6 +81,19 @@ def create_app(path: str | None = None):
     service = TaskService(store, store, provider)
     runtime_store=SQLiteRuntimeStore(store)
     app.include_router(runtime_router(Runtime(store, runtime_store, provider)))
+
+    @app.get("/metrics")
+    def export_metrics():
+        return Response(telemetry.prometheus()+prometheus(snapshot(store)),media_type="text/plain; version=0.0.4")
+
+    @app.get("/runtime/sli")
+    def runtime_sli():
+        return snapshot(store)["job_sli"]
+
+    @app.get("/ready")
+    def ready():
+        result=readiness(store)
+        return JSONResponse(result,status_code=200 if result["status"]=="ready" else 503)
 
     @app.get("/runtime/metrics")
     def runtime_metrics():
