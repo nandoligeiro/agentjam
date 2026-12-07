@@ -1,0 +1,5 @@
+image:
+  repository: registry.example.invalid/agentjam
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+auth:
+  existingSecret: synthetic-test-secret

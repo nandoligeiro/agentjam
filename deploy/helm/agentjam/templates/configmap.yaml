@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+  AGENTJAM_PROVIDER: mock
+  AGENTJAM_EXECUTION_PROFILE: simulation
+  AGENTJAM_SECURITY_POSTURE: restricted
+  AGENTJAM_AUTH_MODE: local
+  AGENTJAM_TRACE_MODE: "off"
+  AGENTJAM_DB: /data/agentjam.db
