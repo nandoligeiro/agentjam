@@ -77,7 +77,8 @@ class SQLiteRuntimeStore:
             db.execute("UPDATE runtime_jobs SET status='running',deadline=? WHERE id=?", (deadline,row[0]))
             self._event(db,row[0],"queued","running",now,"claimed")
             fence=db.execute("INSERT INTO runtime_job_leases(job_id,worker_id,deadline) VALUES(?,?,?)",(row[0],worker_id,deadline)).lastrowid
-            return JobLease(Job(row[0],row[1],row[2],"running",row[4]),worker_id,fence,deadline)
+            attempt=db.execute("SELECT COUNT(*) FROM runtime_job_leases WHERE job_id=?",(row[0],)).fetchone()[0]
+            return JobLease(Job(row[0],row[1],row[2],"running",row[4]),worker_id,fence,deadline,attempt)
 
     def finish(self, lease, result, error, now):
         if not math.isfinite(now):
@@ -96,6 +97,21 @@ class SQLiteRuntimeStore:
                 self._event(db,job_id,"running",status,now,"completed" if status=="succeeded" else "execution_failed")
             if changed and status == "succeeded":
                 db.execute("INSERT INTO tasks(id,agent_id,prompt,result) SELECT id,agent_id,prompt,result FROM runtime_jobs WHERE id=?", (job_id,))
+            return bool(changed)
+
+    def reschedule(self, lease, now, due_at):
+        if not math.isfinite(now) or not math.isfinite(due_at) or due_at<=now:
+            raise ValueError("Invalid retry timing")
+        with self.store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed=db.execute("""UPDATE runtime_jobs SET status='queued',due_at=?,deadline=NULL,result=NULL,error=NULL
+                WHERE id=? AND status='running' AND deadline>? AND deadline=?
+                AND EXISTS (SELECT 1 FROM runtime_job_leases l WHERE l.job_id=runtime_jobs.id
+                    AND l.fence=? AND l.worker_id=? AND l.deadline=runtime_jobs.deadline
+                    AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=runtime_jobs.id))""",
+                (due_at,lease.id,now,lease.deadline,lease.fence,lease.worker_id)).rowcount
+            if changed:
+                self._event(db,lease.id,"running","queued",now,"retry_scheduled")
             return bool(changed)
 
     def interrupt_expired(self, now):
