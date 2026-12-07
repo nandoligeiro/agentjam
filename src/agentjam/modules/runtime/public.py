@@ -18,6 +18,15 @@ class Job:
     error: str | None = None
 
 @dataclass(frozen=True)
+class JobTransition:
+    sequence: int
+    job_id: str
+    previous_status: str | None
+    status: str
+    occurred_at: float
+    reason: str
+
+@dataclass(frozen=True)
 class Schedule:
     id: str
     agent_id: str
@@ -29,6 +38,7 @@ class Schedule:
 class RuntimeRepository(Protocol):
     def enqueue(self, job: Job) -> None: ...
     def list_jobs(self, agent_id: str) -> list[Job]: ...
+    def history(self, agent_id: str, job_id: str) -> list[JobTransition] | None: ...
     def claim(self, now: float, deadline: float) -> Job | None: ...
     def finish(self, job_id: str, result: str | None, error: str | None) -> bool: ...
     def interrupt_expired(self, now: float) -> int: ...
