@@ -19,7 +19,7 @@ def snapshot(store,now=None):
             COALESCE(SUM(CASE WHEN status='succeeded' THEN 1 ELSE 0 END),0),
             COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0),
             COALESCE(SUM(CASE WHEN status='interrupted' THEN 1 ELSE 0 END),0)
-            FROM runtime_job_transitions WHERE occurred_at>? AND occurred_at<=? AND previous_status='running'""",
+            FROM runtime_job_transitions WHERE occurred_at>? AND occurred_at<=? AND previous_status='running' AND reason NOT IN ('cancellation_after_dispatch','cancelled_before_retry')""",
             (now-3600,now)).fetchone()
         oldest=db.execute("SELECT MIN(due_at) FROM runtime_jobs WHERE status='queued' AND due_at<=?",(now,)).fetchone()[0]
     total=succeeded+failed+interrupted
@@ -51,7 +51,8 @@ def readiness(store):
     try:
         with store.connection() as db:
             db.execute("SELECT 1 FROM runtime_jobs LIMIT 1").fetchall()
-            db.execute("SELECT 1 FROM execution_budget_config WHERE singleton=1").fetchall()
+            if db.execute("SELECT 1 FROM execution_budget_config WHERE singleton=1").fetchone() is None:
+                raise ValueError("Missing budget configuration")
         return {"status":"ready","database":"readable"}
     except Exception:
         return {"status":"not_ready","database":"unavailable"}
