@@ -206,3 +206,8 @@ Background execution forwards a cancellation/deadline control through governance
 ## Runtime checkpoints, events and telemetry
 
 Background claims persist versioned dispatch intent before provider invocation. Authenticated `GET /agents/{agent_id}/jobs/{job_id}/checkpoints` exposes metadata; no automatic resume or replay is enabled. `POST /agents/{agent_id}/events` accepts source, event_id and prompt; duplicates return the original job, conflicting inputs return 409. This is local operator ingress, not external webhook authentication. `GET /runtime/metrics` exposes persisted aggregate counters and oldest due job age in Operations. See [ADR 0024](docs/adr/0024-runtime-completion.md).
+
+
+## Governed execution profiles and integration identity
+
+Set `AGENTJAM_EXECUTION_PROFILE` consistently on API, worker and tool worker: `assisted` (compatibility default, existing policy required), `simulation` (mock only), or `observe` (read-only tools, no inference). AWS opt-in additionally requires `AGENTJAM_AWS_EXPECTED_ACCOUNT` and `AGENTJAM_AWS_EXPECTED_ARN` (exact STS caller ARN). The configured registry verifies identity before each collection; failure or mismatch blocks collection. The ARN may change after session renewal; review it explicitly. Region is configured scope, not attested by STS. Restart processes when changing configuration. See [ADR 0025](docs/adr/0025-governed-tool-infrastructure.md).
