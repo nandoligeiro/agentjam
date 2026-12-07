@@ -36,9 +36,10 @@ def test_interruption_and_late_completion(tmp_path):
     _,repo,runtime=setup(tmp_path)
     now=time.time()
     job=runtime.enqueue("a","synthetic",now)
-    assert repo.claim(now,now+10).id==job.id
+    lease=repo.claim(now,now+10,"worker")
+    assert lease.id==job.id
     assert repo.interrupt_expired(now+10)==1
-    assert not repo.finish(job.id,"late",None)
+    assert not repo.finish(lease,"late",None,now+11)
     assert repo.interrupt_expired(now+11)==0
     events=repo.history("a",job.id)
     assert [e.status for e in events]==["queued","running","interrupted"]
@@ -51,8 +52,9 @@ def test_scheduled_and_failed_history(tmp_path):
     assert repo.materialize_due(now+60)==1
     job=repo.list_jobs("a")[0]
     assert repo.history("a",job.id)[0].reason=="schedule_materialized"
-    assert repo.claim(now+60,now+120).id==job.id
-    assert repo.finish(job.id,None,"synthetic failure")
+    lease=repo.claim(now+60,now+120,"worker")
+    assert lease.id==job.id
+    assert repo.finish(lease,None,"synthetic failure",now+61)
     events=repo.history("a",job.id)
     assert events[-1].status=="failed"
     assert events[-1].reason=="execution_failed"
@@ -61,11 +63,12 @@ def test_transition_failure_rolls_back_job_and_result(tmp_path):
     store,repo,runtime=setup(tmp_path)
     now=time.time()
     job=runtime.enqueue("a","synthetic",now)
-    assert repo.claim(now,now+60)
+    lease=repo.claim(now,now+60,"worker")
+    assert lease
     with store.connection() as db:
         db.execute("CREATE TRIGGER fail_history BEFORE INSERT ON runtime_job_transitions BEGIN SELECT RAISE(ABORT,'synthetic'); END")
     with pytest.raises(sqlite3.Error):
-        repo.finish(job.id,"result",None)
+        repo.finish(lease,"result",None,now+1)
     assert repo.list_jobs("a")[0].status=="running"
     assert store.list_tasks("a")==[]
     assert [e.status for e in repo.history("a",job.id)]==["queued","running"]
@@ -80,7 +83,7 @@ def test_legacy_jobs_have_no_fabricated_history(tmp_path):
         db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at) VALUES('legacy','a','old','queued',0)")
     migrated=SQLiteRuntimeStore(store)
     assert migrated.history("a","legacy")==[]
-    assert migrated.claim(time.time(),time.time()+60)
+    assert migrated.claim(time.time(),time.time()+60,"worker")
     assert [e.status for e in migrated.history("a","legacy")]==["running"]
 
 def test_history_http_scope(tmp_path):

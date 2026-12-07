@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import uuid4
+import time
+import math
+import logging
 
 from agentjam.modules.agents.public import AgentRepository
 from agentjam.modules.tasks.public import Provider
@@ -16,6 +19,17 @@ class Job:
     due_at: float
     result: str | None = None
     error: str | None = None
+
+@dataclass(frozen=True)
+class JobLease:
+    job: Job
+    worker_id: str
+    fence: int
+    deadline: float
+
+    @property
+    def id(self):
+        return self.job.id
 
 @dataclass(frozen=True)
 class JobTransition:
@@ -39,8 +53,8 @@ class RuntimeRepository(Protocol):
     def enqueue(self, job: Job) -> None: ...
     def list_jobs(self, agent_id: str) -> list[Job]: ...
     def history(self, agent_id: str, job_id: str) -> list[JobTransition] | None: ...
-    def claim(self, now: float, deadline: float) -> Job | None: ...
-    def finish(self, job_id: str, result: str | None, error: str | None) -> bool: ...
+    def claim(self, now: float, deadline: float, worker_id: str) -> JobLease | None: ...
+    def finish(self, lease: JobLease, result: str | None, error: str | None, now: float) -> bool: ...
     def interrupt_expired(self, now: float) -> int: ...
     def add_schedule(self, schedule: Schedule) -> None: ...
     def list_schedules(self, agent_id: str) -> list[Schedule]: ...
@@ -48,7 +62,8 @@ class RuntimeRepository(Protocol):
     def materialize_due(self, now: float) -> int: ...
 
 class Runtime:
-    def __init__(self, agents: AgentRepository, repository: RuntimeRepository, provider: Provider):
+    def __init__(self, agents: AgentRepository, repository: RuntimeRepository, provider: Provider, worker_id: str | None = None):
+        self.worker_id = worker_id or str(uuid4())
         self.agents, self.repository, self.provider = agents, repository, provider
 
     def enqueue(self, agent_id: str, prompt: str, due_at: float) -> Job:
@@ -68,20 +83,27 @@ class Runtime:
         return schedule
 
     def tick(self, now: float, lease_seconds: float) -> bool:
+        if not math.isfinite(now) or not math.isfinite(lease_seconds) or lease_seconds <= 0:
+            raise ValueError("Invalid lease timing")
+        started=time.monotonic()
         self.repository.interrupt_expired(now)
         self.repository.materialize_due(now)
-        job = self.repository.claim(now, now + lease_seconds)
-        if job is None:
+        lease = self.repository.claim(now, now + lease_seconds, self.worker_id)
+        if lease is None:
             return False
+        job=lease.job
+        def finish(result,error):
+            if not self.repository.finish(lease,result,error,now+time.monotonic()-started):
+                logging.warning("Job completion rejected: lease lost (%s)",job.id)
         try:
             agent = self.agents.get_agent(job.agent_id)
             if agent is None:
                 raise LookupError(job.agent_id)
             result = self.provider.execute(agent, job.prompt)
         except (ExecutionBlocked, AuditUnavailable, BudgetExceeded, BudgetUnavailable) as exc:
-            self.repository.finish(job.id, None, str(exc))
+            finish(None,str(exc))
         except Exception:
-            self.repository.finish(job.id, None, "Provider execution failed")
+            finish(None,"Provider execution failed")
         else:
-            self.repository.finish(job.id, result, None)
+            finish(result,None)
         return True

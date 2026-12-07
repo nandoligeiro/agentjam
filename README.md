@@ -181,3 +181,8 @@ Background jobs expose their persisted transition history through `GET /agents/{
 ## Background worker presence
 
 Each inference worker registers a unique instance ID and sends a heartbeat every 10 seconds on a separate thread. Authenticated `GET /runtime/workers` and Operations overview expose the latest 100 registrations with online, stale (45 seconds), or stopped status. Presence is advisory and does not authorize execution recovery or prove provider health. Heartbeat failure requests graceful shutdown, not cancellation. Stop old workers before upgrading. See [ADR 0019](docs/adr/0019-worker-presence.md).
+
+
+## Job leases and fencing
+
+Background claims persist worker ownership, a fixed deadline and a monotonic SQLite fence. Only the current unexpired lease can commit a terminal job state and result. Expiry does not terminate providers or authorize replay. Stop older processes before upgrading. See [ADR 0020](docs/adr/0020-job-lease-fencing.md); external fencing and distributed execution remain out of scope.
