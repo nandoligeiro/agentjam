@@ -15,6 +15,8 @@ from agentjam.adapters.context_config import configured_context
 from agentjam.adapters.runtime_sqlite import SQLiteRuntimeStore
 from agentjam.adapters.sqlite import SQLiteStore
 from agentjam.modules.runtime.public import Runtime
+from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
+from agentjam.adapters.worker_presence import WorkerHeartbeat
 
 def main():
     logging.basicConfig(level=logging.INFO)
@@ -34,11 +36,12 @@ def main():
         stop.set()
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
-    logging.info("AgentJam worker started (%s)", name)
-    while not stop.is_set():
-        if not runtime.tick(time.time(), timeout + 60):
-            stop.wait(1)
-    logging.info("AgentJam worker stopped")
+    with WorkerHeartbeat(SQLiteWorkerRegistry(store),name,stop) as presence:
+        logging.info("AgentJam worker started (%s, %s)", name,presence.id)
+        while not stop.is_set():
+            if not runtime.tick(time.time(), timeout + 60):
+                stop.wait(1)
+        logging.info("AgentJam worker loop stopped (%s)",presence.id)
 
 if __name__ == "__main__":
     main()

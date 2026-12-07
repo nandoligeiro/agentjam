@@ -176,3 +176,8 @@ See the [threat model](docs/security/THREAT_MODEL.md) and [local hardening guide
 ## Durable job lifecycle
 
 Background jobs expose their persisted transition history through `GET /agents/{agent_id}/jobs/{job_id}/history` and the Execution history control in Runtime. Transitions and job state are committed atomically; successful completion also persists the task result. Existing jobs are preserved without fabricated historical events. Stop old workers before upgrading. Interrupted executions have unknown outcomes and are not automatically replayed. See [ADR 0018](docs/adr/0018-durable-job-lifecycle.md). Worker identity, fencing and recovery remain planned under #6.
+
+
+## Background worker presence
+
+Each inference worker registers a unique instance ID and sends a heartbeat every 10 seconds on a separate thread. Authenticated `GET /runtime/workers` and Operations overview expose the latest 100 registrations with online, stale (45 seconds), or stopped status. Presence is advisory and does not authorize execution recovery or prove provider health. Heartbeat failure requests graceful shutdown, not cancellation. Stop old workers before upgrading. See [ADR 0019](docs/adr/0019-worker-presence.md).
