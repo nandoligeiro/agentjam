@@ -246,3 +246,8 @@ Install `uv sync --extra oidc`. Set `AGENTJAM_AUTH_MODE=oidc`, `AGENTJAM_OIDC_IS
 ## PostgreSQL persistence pilot
 
 The optional `postgres` extra provides a standalone agent/task repository adapter with transactional, checksummed schema migrations. The full application still uses SQLite; do not split runtime state across database engines. CI exercises the repository contract against a disposable PostgreSQL 17 service. See [ADR 0030](docs/adr/0030-postgres-persistence-pilot.md) for limitations and migration requirements.
+
+
+## Restricted execution posture
+
+Set `AGENTJAM_SECURITY_POSTURE=restricted` and explicitly configure `AGENTJAM_WORKLOAD_NAME` and `AGENTJAM_WORKLOAD_ROLE` for each process (`api`, `worker`, `tool-worker`). Native ACP and native external collectors are prohibited in this mode. Mock execution and explicitly opted-in offline Docker ACP remain available. Docker image preflight rejects declared volumes. A standalone POSIX mounted-file credential resolver is available for trusted future adapters, not yet wired to providers. Workload labels are not cryptographic identity. See [ADR 0031](docs/adr/0031-restricted-execution-posture.md).
