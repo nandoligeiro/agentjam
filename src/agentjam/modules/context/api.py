@@ -1,10 +1,11 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 class SkillSelection(BaseModel):
     skill_ids: list[str] = Field(max_length=8)
 
 class MemoryInput(BaseModel):
+    kind: str = Field(default="note",max_length=32)
     text: str = Field(min_length=1,max_length=4000)
 
 def context_router(agents, context):
@@ -37,11 +38,24 @@ def context_router(agents, context):
         verify(agent_id)
         return context.repository.list_memory(agent_id)
 
+    @router.get("/agents/{agent_id}/memory/search")
+    def search(agent_id: str, q: str = Query("",max_length=2000), kind: str | None = Query(None,max_length=32)):
+        verify(agent_id)
+        try:
+            return context.search_memory(agent_id,q,kind)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from None
+
+    @router.get("/agents/{agent_id}/skills/recommendations")
+    def recommend(agent_id: str, q: str = Query(...,min_length=1,max_length=2000)):
+        verify(agent_id)
+        return context.recommend_skills(agent_id,q)
+
     @router.post("/agents/{agent_id}/memory", status_code=201)
     def remember(agent_id: str, data: MemoryInput):
         verify(agent_id)
         try:
-            return context.remember(agent_id,data.text)
+            return context.remember(agent_id,data.text,data.kind)
         except ValueError as exc:
             raise HTTPException(422,str(exc))
 
