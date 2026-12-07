@@ -256,3 +256,8 @@ Set `AGENTJAM_SECURITY_POSTURE=restricted` and explicitly configure `AGENTJAM_WO
 ## Enterprise observability
 
 Authenticated `GET /metrics` exposes Prometheus process-local API counters/histograms and persisted fleet gauges. `GET /runtime/sli` reports rolling one-hour job success ratio (unknown with no samples); `GET /ready` checks database readability and budget configuration presence. Structured error events include generated correlation IDs without task payloads. Optional OpenTelemetry tracing: install `uv sync --extra observability`, set `AGENTJAM_TRACE_MODE=otlp` and explicit `AGENTJAM_OTLP_TRACES_ENDPOINT` HTTPS endpoint. API and worker spans are independent; no distributed propagation or external ingress yet. See [ADR 0032](docs/adr/0032-enterprise-observability.md).
+
+
+## Restricted Kubernetes pilot
+
+The Helm chart at `deploy/helm/agentjam` deploys one API and one worker in the same pod, using an immutable image digest, existing operator Secret and retained SQLite PVC. Restricted mock-only posture, loopback binding and deny-all NetworkPolicy are fixed; no Service or Ingress. See [pilot runbook](docs/enterprise/KUBERNETES_PILOT.md) and [ADR 0033](docs/adr/0033-kubernetes-restricted-pilot.md). This is not enterprise production deployment.
