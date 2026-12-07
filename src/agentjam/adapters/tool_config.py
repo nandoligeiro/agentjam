@@ -4,9 +4,13 @@ import re
 from agentjam.adapters.tool_aws_cli import AwsAlarmTool, MockAlarmTool
 from agentjam.adapters.tool_sqlite import SQLiteObservationStore
 from agentjam.modules.tools.public import Registry
+from agentjam.modules.tools.identity import ExpectedIdentity, IntegrationIdentity
+from agentjam.adapters.policy_config import configured_profile
 
 def configured_registry(store):
     tools = [MockAlarmTool()]
+    identities = {}
+    execution_profile = configured_profile()
     if os.getenv("AGENTJAM_ENABLE_AWS_TOOL") == "true":
         executable = Path(os.environ["AGENTJAM_AWS_CLI"])
         profile = os.environ["AGENTJAM_AWS_PROFILE"]
@@ -19,5 +23,11 @@ def configured_registry(store):
             raise ValueError("Invalid AWS profile")
         if not re.fullmatch(r"[a-z]{2}(?:-[a-z0-9]+)+-[0-9]+",region):
             raise ValueError("Invalid AWS region")
-        tools.append(AwsAlarmTool(executable.resolve(),profile,region))
-    return Registry(tools,SQLiteObservationStore(store))
+        account=os.environ["AGENTJAM_AWS_EXPECTED_ACCOUNT"]
+        arn=os.environ["AGENTJAM_AWS_EXPECTED_ARN"]
+        if not re.fullmatch(r"[0-9]{12}",account) or not re.fullmatch(r"arn:aws(?:-[a-z]+)*:(?:iam|sts)::"+account+r":(?:user|role|assumed-role)/[A-Za-z0-9+=,.@_/-]{1,512}",arn):
+            raise ValueError("Invalid expected AWS identity")
+        tool=AwsAlarmTool(executable.resolve(),profile,region)
+        tools.append(tool)
+        identities[tool.id]=ExpectedIdentity(IntegrationIdentity(account,arn,region),tool)
+    return Registry(tools,SQLiteObservationStore(store),execution_profile,identities)
