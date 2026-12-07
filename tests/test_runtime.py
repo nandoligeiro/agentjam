@@ -27,12 +27,12 @@ def test_atomic_claim_and_interruption(tmp_path):
     runtime.enqueue("a","first",0)
     runtime.enqueue("a","second",0)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        claims=list(pool.map(lambda _:repo.claim(1,20),range(2)))
+        claims=list(pool.map(lambda _:repo.claim(1,20,str(_)),range(2)))
     assert sum(j is not None for j in claims)==1
     job=next(j for j in claims if j)
     assert repo.interrupt_expired(19)==0
     assert repo.interrupt_expired(20)==1
-    assert not repo.finish(job.id,"late",None)
+    assert not repo.finish(job,"late",None,21)
     assert repo.list_jobs("a")[0].status=="interrupted"
     assert runtime.tick(21,60)
     assert len(store.list_tasks("a"))==1
