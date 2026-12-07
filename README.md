@@ -261,3 +261,8 @@ Authenticated `GET /metrics` exposes Prometheus process-local API counters/histo
 ## Restricted Kubernetes pilot
 
 The Helm chart at `deploy/helm/agentjam` deploys one API and one worker in the same pod, using an immutable image digest, existing operator Secret and retained SQLite PVC. Restricted mock-only posture, loopback binding and deny-all NetworkPolicy are fixed; no Service or Ingress. See [pilot runbook](docs/enterprise/KUBERNETES_PILOT.md) and [ADR 0033](docs/adr/0033-kubernetes-restricted-pilot.md). This is not enterprise production deployment.
+
+
+## Enterprise workspace
+
+The Goals tab creates and manages bounded sequential plans, with explicit operator review and stop-future-steps semantics. Administration shows identity, effective API configuration, readiness, rolling job SLI and recent actor admission records. Configuration is read-only and redacted; access requires the operator role. SQLite remains the standalone runtime; PostgreSQL is an optional distributed topology pilot, not an installation prerequisite. See [ADR 0034](docs/adr/0034-enterprise-workspace.md).
