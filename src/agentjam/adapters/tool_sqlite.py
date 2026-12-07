@@ -9,6 +9,7 @@ class SQLiteObservationStore:
     def __init__(self, store: SQLiteStore):
         self.store = store
         with store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS tool_observations (
                 id TEXT PRIMARY KEY, tool_id TEXT NOT NULL, observed_at REAL NOT NULL,
                 status TEXT NOT NULL, alarm_count INTEGER, error TEXT
