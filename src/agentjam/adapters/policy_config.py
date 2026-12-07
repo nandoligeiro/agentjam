@@ -5,6 +5,11 @@ from types import MappingProxyType
 from uuid import UUID
 from agentjam.modules.governance.public import Decision, Policy, GovernedProvider
 
+from agentjam.modules.governance.profiles import ExecutionProfile
+
+def configured_profile():
+    return ExecutionProfile(os.getenv("AGENTJAM_EXECUTION_PROFILE","assisted"))
+
 CAPABILITIES = frozenset({"provider.mock.execute", "provider.acp.execute"})
 
 def _unique_object(pairs):
@@ -19,7 +24,7 @@ def configured_policy():
     raw = os.getenv("AGENTJAM_EXECUTION_POLICY")
     if raw is None:
         # Compatibility baseline for simulated local work only.
-        return Policy(MappingProxyType({}), MappingProxyType({"provider.mock.execute": Decision.ALLOW}))
+        return Policy(MappingProxyType({}), MappingProxyType({"provider.mock.execute": Decision.ALLOW}),configured_profile())
     try:
         data = json.loads(raw, object_pairs_hook=_unique_object)
         if not isinstance(data, dict) or set(data) != {"agents"} or not isinstance(data["agents"], dict):
@@ -34,7 +39,7 @@ def configured_policy():
     except (ValueError, TypeError, AttributeError):
         raise ValueError("Invalid AGENTJAM_EXECUTION_POLICY") from None
     # Explicit policy replaces the mock compatibility baseline.
-    return Policy(MappingProxyType(rules), MappingProxyType({}))
+    return Policy(MappingProxyType(rules), MappingProxyType({}),configured_profile())
 
 def governed_provider(name, provider, audit=None, source="direct", budget=None):
     capability = "provider." + name + ".execute"
