@@ -28,6 +28,16 @@ def runtime_router(runtime: Runtime):
         verify(agent_id)
         return runtime.repository.list_jobs(agent_id)
 
+    @router.post("/jobs/{job_id}/cancel")
+    def cancel(agent_id: str, job_id: str):
+        verify(agent_id)
+        outcome=runtime.repository.cancel(agent_id,job_id,time.time())
+        if outcome is None:
+            raise HTTPException(404,"Job not found")
+        if outcome=="terminal":
+            raise HTTPException(409,"Job already terminal")
+        return {"outcome":outcome}
+
     @router.get("/jobs/{job_id}/history")
     def history(agent_id: str, job_id: str):
         verify(agent_id)

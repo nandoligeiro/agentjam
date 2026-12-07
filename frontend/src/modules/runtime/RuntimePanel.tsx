@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from "react";
-import {addSchedule,disableSchedule,enqueue,listJobs,listSchedules,type Job,type Schedule} from "./api";
+import {addSchedule,disableSchedule,cancelJob,enqueue,listJobs,listSchedules,type Job,type Schedule} from "./api";
 import {errorMessage} from "../../shared/api";
 import {JobHistory} from "./JobHistory";
 
@@ -30,6 +30,11 @@ export function RuntimePanel({agentId}:{agentId:string}){
     catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   }
   async function disable(sid:string){setBusy(true);setError("");try{await disableSchedule(agentId,sid);setSchedules(old=>old.map(s=>s.id===sid?{...s,enabled:false}:s));}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
+  async function cancel(jobId:string){
+    setBusy(true);setError("");
+    try{await cancelJob(agentId,jobId);setJobs(await listJobs(agentId));}
+    catch(e){setError(errorMessage(e));}finally{setBusy(false);}
+  }
   return <section className="runtime-panel" aria-label="Background runtime">
     <span className="eyebrow">Execution / Automation</span><h2>Background runtime</h2><p>Requires a separate worker process. Disabling a schedule does not cancel existing jobs.</p>
     {(error||pollError)&&<p role="alert" className="error">{error||pollError}</p>}
@@ -39,7 +44,7 @@ export function RuntimePanel({agentId}:{agentId:string}){
       <label>Seconds<input type="number" required min={mode==="once"?0:60} max={2592000} step={1} value={seconds} onChange={e=>setSeconds(Number(e.target.value))}/></label>
       <button className="primary-button" disabled={busy||!prompt.trim()}>{mode==="once"?"Queue task":"Create schedule"}</button>
     </form>
-    <h3>Jobs</h3>{jobs.length===0&&<p>No jobs.</p>}{[...jobs].reverse().map(j=><article key={j.id} className="runtime-item"><Status tone={jobTone(j.status)}>{j.status}</Status><p>{j.prompt}</p><small>Due: {new Date(j.due_at*1000).toLocaleString()}</small>{j.result!==null&&<pre>{j.result}</pre>}{j.error&&<p className="error">{j.error}</p>}<JobHistory agentId={agentId} job={j}/></article>)}
+    <h3>Jobs</h3>{jobs.length===0&&<p>No jobs.</p>}{[...jobs].reverse().map(j=><article key={j.id} className="runtime-item"><Status tone={jobTone(j.status)}>{j.status}</Status><p>{j.prompt}</p><small>Due: {new Date(j.due_at*1000).toLocaleString()}</small>{j.result!==null&&<pre>{j.result}</pre>}{j.error&&<p className="error">{j.error}</p>}{j.status==="running"&&j.cancellation_requested_at!=null&&<p role="status">Cancellation requested — provider may still be running.</p>}{(j.status==="queued"||j.status==="running")&&j.cancellation_requested_at==null&&<button type="button" disabled={busy} onClick={()=>void cancel(j.id)}>{j.status==="queued"?"Cancel queued job":"Request cancellation"}</button>}<JobHistory agentId={agentId} job={j}/></article>)}
     <h3>Schedules</h3>{schedules.length===0&&<p>No schedules.</p>}{schedules.map(s=><article key={s.id} className="runtime-item"><Status tone={s.enabled?"success":"neutral"}>{s.enabled?"Enabled":"Disabled"}</Status><p>{s.prompt}</p><small>Every {s.interval_seconds}s · Next: {new Date(s.next_at*1000).toLocaleString()}</small>{s.enabled&&<button disabled={busy} onClick={()=>void disable(s.id)}>Disable</button>}</article>)}
   </section>
 }

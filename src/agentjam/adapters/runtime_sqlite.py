@@ -19,6 +19,11 @@ class SQLiteRuntimeStore:
                     due_at REAL NOT NULL, result TEXT, error TEXT, deadline REAL,
                     schedule_id TEXT
                 );
+                CREATE TABLE IF NOT EXISTS runtime_job_cancellations (
+                    job_id TEXT PRIMARY KEY REFERENCES runtime_jobs(id),
+                    requested_at REAL NOT NULL,
+                    cancelled_before_dispatch INTEGER NOT NULL DEFAULT 0 CHECK(cancelled_before_dispatch IN (0,1))
+                );
                 CREATE TABLE IF NOT EXISTS runtime_job_leases (
                     fence INTEGER PRIMARY KEY AUTOINCREMENT,
                     job_id TEXT NOT NULL REFERENCES runtime_jobs(id),
@@ -59,10 +64,35 @@ class SQLiteRuntimeStore:
                        (job.id, job.agent_id, job.prompt, job.status, job.due_at))
             self._event(db,job.id,None,"queued",time.time(),"manual_enqueue")
 
+    def cancel(self, agent_id, job_id, now):
+        if not math.isfinite(now):
+            raise ValueError("Invalid cancellation time")
+        with self.store.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT status FROM runtime_jobs WHERE id=? AND agent_id=?",(job_id,agent_id)).fetchone()
+            if row is None:
+                return None
+            if db.execute("SELECT 1 FROM runtime_job_cancellations WHERE job_id=?",(job_id,)).fetchone():
+                return "already_requested"
+            if row[0] not in ("queued","running"):
+                return "terminal"
+            db.execute("INSERT INTO runtime_job_cancellations(job_id,requested_at,cancelled_before_dispatch) VALUES(?,?,?)",(job_id,now,int(row[0]=="queued")))
+            if row[0]=="queued":
+                # Existing CHECK constraint is preserved; API projects this as cancelled.
+                db.execute("UPDATE runtime_jobs SET status='interrupted',error='Cancelled before next dispatch',deadline=NULL WHERE id=?",(job_id,))
+                self._event(db,job_id,"queued","cancelled",now,"cancelled_before_dispatch")
+                return "cancelled"
+            self._event(db,job_id,"running","running",now,"cancellation_requested")
+            return "requested"
+
     def list_jobs(self, agent_id):
         with self.store.connection() as db:
-            return [Job(*row) for row in db.execute(
-                f"SELECT {_JOB_FIELDS} FROM runtime_jobs WHERE agent_id=? ORDER BY rowid", (agent_id,))]
+            rows=db.execute("""SELECT j.id,j.agent_id,j.prompt,
+                CASE WHEN j.status='interrupted' AND c.cancelled_before_dispatch=1 THEN 'cancelled' ELSE j.status END,
+                j.due_at,j.result,j.error,c.requested_at
+                FROM runtime_jobs j LEFT JOIN runtime_job_cancellations c ON c.job_id=j.id
+                WHERE j.agent_id=? ORDER BY j.rowid""",(agent_id,))
+            return [Job(*row) for row in rows]
 
     def claim(self, now, deadline, worker_id):
         if not worker_id or not math.isfinite(now) or not math.isfinite(deadline) or deadline<=now:
@@ -86,7 +116,10 @@ class SQLiteRuntimeStore:
         job_id=lease.job.id
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            status = "failed" if error is not None else "succeeded"
+            cancelled=db.execute("SELECT 1 FROM runtime_job_cancellations WHERE job_id=?",(job_id,)).fetchone() is not None
+            status = "interrupted" if cancelled else ("failed" if error is not None else "succeeded")
+            if cancelled:
+                result,error=None,"Cancellation requested; external outcome may be unknown"
             changed = db.execute("""UPDATE runtime_jobs SET status=?,result=?,error=?,deadline=NULL
                 WHERE id=? AND status='running' AND deadline>? AND deadline=?
                 AND EXISTS (SELECT 1 FROM runtime_job_leases l WHERE l.job_id=runtime_jobs.id
@@ -94,7 +127,7 @@ class SQLiteRuntimeStore:
                     AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=runtime_jobs.id))""",
                 (status,result,error,job_id,now,lease.deadline,lease.fence,lease.worker_id)).rowcount
             if changed:
-                self._event(db,job_id,"running",status,now,"completed" if status=="succeeded" else "execution_failed")
+                self._event(db,job_id,"running",status,now,"cancellation_after_dispatch" if cancelled else ("completed" if status=="succeeded" else "execution_failed"))
             if changed and status == "succeeded":
                 db.execute("INSERT INTO tasks(id,agent_id,prompt,result) SELECT id,agent_id,prompt,result FROM runtime_jobs WHERE id=?", (job_id,))
             return bool(changed)
@@ -104,6 +137,19 @@ class SQLiteRuntimeStore:
             raise ValueError("Invalid retry timing")
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
+            cancelled=db.execute("SELECT 1 FROM runtime_job_cancellations WHERE job_id=?",(lease.id,)).fetchone() is not None
+            if cancelled:
+                # The retryable exception attests no dispatch for this attempt.
+                changed=db.execute("""UPDATE runtime_jobs SET status='interrupted',deadline=NULL,result=NULL,error='Cancelled before next dispatch'
+                    WHERE id=? AND status='running' AND deadline>? AND deadline=?
+                    AND EXISTS (SELECT 1 FROM runtime_job_leases l WHERE l.job_id=runtime_jobs.id
+                        AND l.fence=? AND l.worker_id=? AND l.deadline=runtime_jobs.deadline
+                        AND l.fence=(SELECT MAX(fence) FROM runtime_job_leases WHERE job_id=runtime_jobs.id))""",
+                    (lease.id,now,lease.deadline,lease.fence,lease.worker_id)).rowcount
+                if changed:
+                    db.execute("UPDATE runtime_job_cancellations SET cancelled_before_dispatch=1 WHERE job_id=?",(lease.id,))
+                    self._event(db,lease.id,"running","cancelled",now,"cancelled_before_retry")
+                return bool(changed)
             changed=db.execute("""UPDATE runtime_jobs SET status='queued',due_at=?,deadline=NULL,result=NULL,error=NULL
                 WHERE id=? AND status='running' AND deadline>? AND deadline=?
                 AND EXISTS (SELECT 1 FROM runtime_job_leases l WHERE l.job_id=runtime_jobs.id
