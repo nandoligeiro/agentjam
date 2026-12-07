@@ -70,7 +70,10 @@ class SQLiteGoalStore:
         changed=0
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            goals=db.execute("SELECT id FROM agent_goals WHERE status='active' ORDER BY created_at,id LIMIT 100").fetchall()
+            goals=db.execute("""SELECT g.id FROM agent_goals g WHERE g.status='active'
+                AND NOT EXISTS (SELECT 1 FROM goal_steps s JOIN runtime_jobs j ON j.id=s.job_id
+                    WHERE s.goal_id=g.id AND j.status IN ('queued','running'))
+                ORDER BY g.created_at,g.id LIMIT 100""").fetchall()
             for (goal_id,) in goals:
                 states=[r[0] for r in db.execute("""SELECT j.status FROM goal_steps s
                     JOIN runtime_jobs j ON j.id=s.job_id WHERE s.goal_id=? ORDER BY s.position""",(goal_id,))]
@@ -84,6 +87,7 @@ class SQLiteGoalStore:
         return changed
 
     def stop(self,agent_id,goal_id):
+        # Stop future orchestration, not an already queued or running job.
         with self.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             status=self._owned(db,agent_id,goal_id)
@@ -112,8 +116,9 @@ class SQLiteGoalStore:
             for row in db.execute("SELECT id,agent_id,objective,success_criteria,created_at,status FROM agent_goals WHERE agent_id=? ORDER BY created_at DESC,id",(agent_id,)):
                 goal=dict(zip(("id","agent_id","objective","success_criteria","created_at","status"),row))
                 goal["steps"]=[dict(zip(("position","agent_id","prompt","job_id","status"),s)) for s in db.execute(
-                    """SELECT s.position,s.agent_id,s.prompt,s.job_id,COALESCE(j.status,'pending')
+                    """SELECT s.position,s.agent_id,s.prompt,s.job_id,CASE WHEN c.cancelled_before_dispatch=1 AND j.status='interrupted' THEN 'cancelled' ELSE COALESCE(j.status,'pending') END
                     FROM goal_steps s LEFT JOIN runtime_jobs j ON j.id=s.job_id
+                    LEFT JOIN runtime_job_cancellations c ON c.job_id=j.id
                     WHERE s.goal_id=? ORDER BY s.position""",(row[0],))]
                 goals.append(goal)
             return goals
