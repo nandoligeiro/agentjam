@@ -226,3 +226,8 @@ Agent-scoped memory supports note, fact, preference, decision and lesson labels.
 ## Durable goal orchestration
 
 Authenticated `POST /agents/{agent_id}/goals` creates an operator-authored objective, success criteria and 1–10 sequential steps (`agent_id`, `prompt`). Use `GET /agents/{agent_id}/goals` to inspect progress and `POST /agents/{agent_id}/goals/{goal_id}/start`, `/stop` or `/complete` for lifecycle actions. The worker reconciles successful steps and queues the next assigned agent under existing runtime governance. Failed or interrupted jobs block progression. All successful steps lead to operator review, not automatic goal completion. Stop prevents future steps but does not cancel jobs already queued or running. See [ADR 0028](docs/adr/0028-goal-orchestration.md).
+
+
+## Enterprise readiness and recovery
+
+AgentJam remains an experimental local-first platform. See [release gates](docs/enterprise/RELEASE_GATES.md) for adoption tracks and required evidence. The offline maintenance CLI supports verified SQLite backup and restore to a new path, never overwriting an existing database. Follow the [recovery runbook](docs/enterprise/RECOVERY_RUNBOOK.md) and reconcile interrupted jobs, active reservations and external effects before reconnecting providers.
