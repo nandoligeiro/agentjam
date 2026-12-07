@@ -24,3 +24,7 @@ Replacing existing monitoring systems, requiring a particular cloud, embedding c
 
 ## Delivery
 The current local MVP remains experimental. Prioritize security (#5), runtime reliability (#6), governed tools (#14) and reusable extension contracts before activating real integrations. Predictive AIOps (#18) is a reference use case in shadow/read-only mode. Measure core reliability independently from extension outcomes. See ADR 0010 for dependency rules.
+
+
+## Enterprise adoption
+Enterprise release eligibility is evidence-driven, not feature-driven. Follow [enterprise release gates](docs/enterprise/RELEASE_GATES.md). The local developer preview, controlled pilot and enterprise production tracks have distinct acceptance criteria. The optional AIOps extension does not waive core release gates.
