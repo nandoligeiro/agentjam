@@ -251,3 +251,8 @@ The optional `postgres` extra provides a standalone agent/task repository adapte
 ## Restricted execution posture
 
 Set `AGENTJAM_SECURITY_POSTURE=restricted` and explicitly configure `AGENTJAM_WORKLOAD_NAME` and `AGENTJAM_WORKLOAD_ROLE` for each process (`api`, `worker`, `tool-worker`). Native ACP and native external collectors are prohibited in this mode. Mock execution and explicitly opted-in offline Docker ACP remain available. Docker image preflight rejects declared volumes. A standalone POSIX mounted-file credential resolver is available for trusted future adapters, not yet wired to providers. Workload labels are not cryptographic identity. See [ADR 0031](docs/adr/0031-restricted-execution-posture.md).
+
+
+## Enterprise observability
+
+Authenticated `GET /metrics` exposes Prometheus process-local API counters/histograms and persisted fleet gauges. `GET /runtime/sli` reports rolling one-hour job success ratio (unknown with no samples); `GET /ready` checks database readability and budget configuration presence. Structured error events include generated correlation IDs without task payloads. Optional OpenTelemetry tracing: install `uv sync --extra observability`, set `AGENTJAM_TRACE_MODE=otlp` and explicit `AGENTJAM_OTLP_TRACES_ENDPOINT` HTTPS endpoint. API and worker spans are independent; no distributed propagation or external ingress yet. See [ADR 0032](docs/adr/0032-enterprise-observability.md).
