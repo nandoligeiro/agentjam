@@ -31,6 +31,9 @@ from agentjam.modules.runtime.api import runtime_router
 from agentjam.modules.context.api import context_router
 from agentjam.modules.orchestration.public import Orchestration
 from agentjam.modules.orchestration.api import orchestration_router
+from agentjam.modules.orchestration.goals import Goals
+from agentjam.modules.orchestration.goals_api import goals_router
+from agentjam.adapters.goals_sqlite import SQLiteGoalStore
 from agentjam.adapters.orchestration_sqlite import SQLiteDelegationStore
 from agentjam.adapters.tool_sqlite import SQLiteObservationStore, SQLiteToolAuditStore
 from agentjam.modules.tools.api import tools_router
@@ -63,6 +66,7 @@ def create_app(path: str | None = None):
     def runtime_metrics():
         return runtime_store.metrics(time.time())
     app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
+    app.include_router(goals_router(Goals(store,SQLiteGoalStore(store))))
 
     app.include_router(tools_router(SQLiteObservationStore(store),SQLiteToolAuditStore(store)))
 
