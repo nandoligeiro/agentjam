@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {addSchedule,disableSchedule,enqueue,listJobs,listSchedules,type Job,type Schedule} from "./api";
 import {errorMessage} from "../../shared/api";
+import {JobHistory} from "./JobHistory";
 
 import {Status,jobTone} from "../../shared/ui/Status";
 export function RuntimePanel({agentId}:{agentId:string}){
@@ -38,7 +39,7 @@ export function RuntimePanel({agentId}:{agentId:string}){
       <label>Seconds<input type="number" required min={mode==="once"?0:60} max={2592000} step={1} value={seconds} onChange={e=>setSeconds(Number(e.target.value))}/></label>
       <button className="primary-button" disabled={busy||!prompt.trim()}>{mode==="once"?"Queue task":"Create schedule"}</button>
     </form>
-    <h3>Jobs</h3>{jobs.length===0&&<p>No jobs.</p>}{[...jobs].reverse().map(j=><article key={j.id} className="runtime-item"><Status tone={jobTone(j.status)}>{j.status}</Status><p>{j.prompt}</p><small>Due: {new Date(j.due_at*1000).toLocaleString()}</small>{j.result!==null&&<pre>{j.result}</pre>}{j.error&&<p className="error">{j.error}</p>}</article>)}
+    <h3>Jobs</h3>{jobs.length===0&&<p>No jobs.</p>}{[...jobs].reverse().map(j=><article key={j.id} className="runtime-item"><Status tone={jobTone(j.status)}>{j.status}</Status><p>{j.prompt}</p><small>Due: {new Date(j.due_at*1000).toLocaleString()}</small>{j.result!==null&&<pre>{j.result}</pre>}{j.error&&<p className="error">{j.error}</p>}<JobHistory agentId={agentId} job={j}/></article>)}
     <h3>Schedules</h3>{schedules.length===0&&<p>No schedules.</p>}{schedules.map(s=><article key={s.id} className="runtime-item"><Status tone={s.enabled?"success":"neutral"}>{s.enabled?"Enabled":"Disabled"}</Status><p>{s.prompt}</p><small>Every {s.interval_seconds}s · Next: {new Date(s.next_at*1000).toLocaleString()}</small>{s.enabled&&<button disabled={busy} onClick={()=>void disable(s.id)}>Disable</button>}</article>)}
   </section>
 }
