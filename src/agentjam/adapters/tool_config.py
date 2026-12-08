@@ -38,7 +38,10 @@ def configured_registry(store):
     if os.getenv("AGENTJAM_ENABLE_MCP_FIXTURE")=="true":
         tools.append(McpFixtureTool(Path(os.environ["AGENTJAM_MCP_FIXTURE_EXECUTABLE"])))
     raw=os.getenv("AGENTJAM_ALLOWED_TOOLS")
-    allowed=frozenset(t.id for t in tools) if raw is None else frozenset(raw.split(","))
+    if raw is None:
+        allowed=frozenset(t.id for t in tools if t.descriptor.simulated)
+    else:
+        allowed=frozenset(raw.split(","))
     if not allowed <= {t.id for t in tools}:
         raise ValueError("Unknown allowed tool ID")
     return Registry(tools,SQLiteObservationStore(store),execution_profile,identities,

@@ -27,6 +27,7 @@ class DockerAcpProvider(AcpProvider):
                 "--memory=256m", "--memory-swap=256m", "--cpus=1",
                 "--pids-limit=64", "--ulimit", "nofile=256:256",
                 "--ipc=none", "--init", "--log-driver=none",
+                "--stop-timeout=2", "--restart=no",
                 "--ulimit", "core=0:0", "--ulimit", "fsize=33554432:33554432",
                 "--label", "org.agentjam.execution=offline-acp",
                 "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777",

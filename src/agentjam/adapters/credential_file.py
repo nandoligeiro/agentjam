@@ -22,6 +22,7 @@ class FileCredentialResolver:
 
     def resolve(self,reference: FileReference):
         try:
+            EnvironmentReference(reference.name)
             directory=os.open(self.root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
             try:
                 fd=os.open(reference.name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
