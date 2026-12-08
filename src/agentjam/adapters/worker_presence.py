@@ -12,6 +12,7 @@ class WorkerHeartbeat:
         self.stop_requested=stop_requested
         self.id=str(uuid4())
         self._done=Event()
+        self._failed=Event()
         self._thread=Thread(target=self._run,name="agentjam-heartbeat",daemon=True)
 
     def __enter__(self):
@@ -27,6 +28,7 @@ class WorkerHeartbeat:
                     raise RuntimeError("Heartbeat rejected")
             except Exception:
                 logging.error("Worker heartbeat unavailable; requesting graceful stop (%s)",self.id)
+                self._failed.set()
                 self.stop_requested.set()
                 return
 
@@ -36,6 +38,8 @@ class WorkerHeartbeat:
         # The caller reaches here only after the synchronous tick returns or raises.
         # Unexpected failure leaves the record to become stale rather than claim a clean exit.
         if exc_type is None:
+            if self._failed.is_set():
+                raise RuntimeError("Worker heartbeat failed; supervisor restart required")
             try:
                 if not self.repository.stop(self.id,time.time()):
                     raise RuntimeError("Worker stop rejected")
