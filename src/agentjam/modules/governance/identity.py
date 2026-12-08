@@ -6,6 +6,7 @@ import hashlib
 
 class Role(str,Enum):
     VIEWER="viewer"
+    AGENT_READER="agent_reader"
     OPERATOR="operator"
 
 @dataclass(frozen=True)
