@@ -25,6 +25,8 @@ jobs:
         run: |
           if helm template agentjam deploy/helm/agentjam >/dev/null 2>&1; then exit 1; fi
           if helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml --set image.digest=latest >/dev/null 2>&1; then exit 1; fi
+          if helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml --set image.repository=agentjam:latest >/dev/null 2>&1; then exit 1; fi
+          if helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml --set-string auth.revision= >/dev/null 2>&1; then exit 1; fi
       - run: helm package deploy/helm/agentjam
       - uses: actions/upload-artifact@v4
         with:
