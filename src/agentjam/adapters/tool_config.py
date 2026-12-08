@@ -8,6 +8,7 @@ from agentjam.adapters.tool_mcp_fixture import McpFixtureTool
 from agentjam.modules.tools.public import Registry
 from agentjam.modules.tools.identity import ExpectedIdentity, IntegrationIdentity
 from agentjam.adapters.policy_config import configured_profile
+from agentjam.adapters.mcp_config import configured_mcp
 
 def configured_registry(store):
     posture=security_posture()
@@ -37,6 +38,9 @@ def configured_registry(store):
         identities[tool.id]=ExpectedIdentity(IntegrationIdentity(account,arn,region),tool)
     if os.getenv("AGENTJAM_ENABLE_MCP_FIXTURE")=="true":
         tools.append(McpFixtureTool(Path(os.environ["AGENTJAM_MCP_FIXTURE_EXECUTABLE"])))
+    mcp_tools,mcp_identities=configured_mcp()
+    tools.extend(mcp_tools)
+    identities.update(mcp_identities)
     raw=os.getenv("AGENTJAM_ALLOWED_TOOLS")
     if raw is None:
         allowed=frozenset(t.id for t in tools if t.descriptor.simulated)
