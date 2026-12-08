@@ -19,6 +19,8 @@ def load_jwks(path):
     if len(data)>65536:
         raise ValueError("JWKS too large")
     document=json.loads(data,object_pairs_hook=unique_object)
+    if not isinstance(document,dict):
+        raise ValueError("Invalid JWKS document")
     keys=document["keys"]
     if not isinstance(keys,list) or not 1<=len(keys)<=32:
         raise ValueError("Invalid JWKS key count")
@@ -47,6 +49,8 @@ def verify_discovery(path,issuer,expected_jwks_uri):
     if len(data)>65536:
         raise ValueError("Discovery document too large")
     doc=json.loads(data,object_pairs_hook=unique_object)
+    if not isinstance(doc,dict):
+        raise ValueError("Invalid discovery document")
     for value in (issuer,expected_jwks_uri):
         url=urlsplit(value)
         if url.scheme!="https" or not url.hostname or url.username or url.password or url.query or url.fragment:
