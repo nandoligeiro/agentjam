@@ -271,3 +271,8 @@ The Goals tab creates and manages bounded sequential plans, with explicit operat
 ## Standalone reliability maintenance
 
 Stop all writers and verify external execution has stopped before offline maintenance. `python -m agentjam.maintenance inspect-recovery agentjam.db` reports aggregate unresolved jobs, reservations and worker registrations without modifying them. `python -m agentjam.maintenance retention agentjam.db --days 90` previews bounded deletion of old actor admission records and cleanly stopped worker registrations. Only add `--apply` after authorized retention review, backup and verification. No automatic job replay, reservation release or dedup deletion. Core SQLite migrations are checksummed and serialized; stop older binaries before upgrading. See [ADR 0035](docs/adr/0035-standalone-data-reliability.md).
+
+
+## Identity snapshots and scoped readers
+
+With `AGENTJAM_AUTH_MODE=oidc`, set `AGENTJAM_OIDC_JWKS_FILE`, `AGENTJAM_OIDC_DISCOVERY_FILE`, `AGENTJAM_OIDC_JWKS_URI`, issuer, audience and explicit subject roles to enable strict offline snapshot verification. Provision snapshots from a trusted identity administration process; replace atomically for rotation. Only RS256 public signing keys and `at+jwt` access tokens are accepted in this mode. `agent_reader` receives GET-only access to explicitly granted agent tasks/jobs/schedules/history/checkpoints via `AGENTJAM_AGENT_READ_GRANTS` (JSON subject to UUID list). Operators retain workspace-wide access. Manual job admission actor fingerprint is persisted atomically and available to operators at `/agents/{agent_id}/jobs/{job_id}/actor`. No remote discovery, tenant isolation or execution-time reauthorization. See [ADR 0036](docs/adr/0036-identity-snapshots-and-scoped-reads.md).
