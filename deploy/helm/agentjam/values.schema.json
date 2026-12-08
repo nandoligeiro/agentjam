@@ -20,7 +20,7 @@
         "repository": {
           "type": "string",
           "minLength": 1,
-          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9./:_-]*$"
+          "pattern": "^[a-z0-9][a-z0-9./_-]*(:[0-9]+/[a-z0-9][a-z0-9./_-]*)?$"
         },
         "digest": {
           "type": "string",
@@ -40,7 +40,8 @@
       "additionalProperties": false,
       "required": [
         "existingSecret",
-        "key"
+        "key",
+        "revision"
       ],
       "properties": {
         "existingSecret": {
@@ -52,6 +53,10 @@
           "type": "string",
           "minLength": 1,
           "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
         }
       }
     },
@@ -65,7 +70,8 @@
       ],
       "properties": {
         "existingClaim": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
         },
         "size": {
           "type": "string",
