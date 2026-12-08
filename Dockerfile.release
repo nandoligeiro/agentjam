@@ -2,12 +2,10 @@
 ARG PYTHON_IMAGE
 FROM ${PYTHON_IMAGE} AS build
 WORKDIR /build
-COPY requirements-release.txt pyproject.toml ./
+COPY requirements-release.txt requirements-build.txt pyproject.toml ./
 COPY src ./src
 RUN python -m pip download --require-hashes --only-binary=:all: -r requirements-release.txt -d /wheels
-# The build backend is separately pinned by the operator-provisioned build environment.
-# Install hatchling from the same locked dependency set without build isolation.
-RUN python -m pip install --no-index --find-links=/wheels --require-hashes -r requirements-release.txt \
+RUN python -m pip install --require-hashes --only-binary=:all: -r requirements-build.txt \
     && python -m pip wheel --no-deps --no-build-isolation --wheel-dir /app-wheel .
 FROM ${PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 AGENTJAM_DB=/data/agentjam.db
