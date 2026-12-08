@@ -5,6 +5,7 @@ image:
 auth:
   existingSecret: ""
   key: api-token
+  revision: "1"
 persistence:
   existingClaim: ""
   size: 1Gi
