@@ -1,0 +1,7 @@
+# ADR 0039 — Release candidate evidence
+
+Status: proposed.
+
+Keep existing developer CI and preview Dockerfile. Separate a manually dispatched main-only candidate workflow. A trusted resolver workflow produces actual Python hash locks (runtime and build) and npm lockfile; operators review and commit these outputs. Candidate gate checks tracked nonempty locks, resolver inputs against project metadata, and an explicitly supplied Python 3.13 slim digest. Python hash-checked installs, npm ci, a separate locked build backend and non-root runtime image reduce drift. Build and runtime locks target Linux/Python 3.13; optional extras are not packaged. Candidate workflow runs frontend tests/build/audit, backend container smoke, image CycloneDX SBOM and Trivy high/critical image scan. Candidate tarballs, lockfiles, image ID and digest input are included in a SHA-256 evidence manifest. Upload only after successful gates. No registry publishing.
+
+This is evidence integrity, not artifact signing or authenticated provenance. No committed resolver outputs or approved image digest have been generated in this PR. Workflows are manual, action tags and resolver tool versions remain mutable, build base digest provenance requires external approval, and no real candidate has been built. Candidate backend tests rely on normal CI and smoke; cross-platform reproducibility not demonstrated. Full signing/verification, approved action SHAs, registry publishing and immutable release policy remain release blockers. No production certification.
