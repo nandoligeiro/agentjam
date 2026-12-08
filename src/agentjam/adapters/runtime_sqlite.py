@@ -1,4 +1,5 @@
 from uuid import uuid4
+from agentjam.adapters.job_actor_sqlite import SQLiteJobActors
 import time
 import math
 from agentjam.adapters.sqlite import SQLiteStore
@@ -59,10 +60,17 @@ class SQLiteRuntimeStore:
                 );
             """)
 
+        SQLiteJobActors(store)
+
     @staticmethod
     def _event(db, job_id, previous, status, occurred_at, reason):
         db.execute("INSERT INTO runtime_job_transitions(job_id,previous_status,status,occurred_at,reason) VALUES(?,?,?,?,?)",
                    (job_id,previous,status,occurred_at,reason))
+
+    def job_actor(self,agent_id,job_id):
+        with self.store.connection() as db:
+            row=db.execute("SELECT a.actor_id FROM runtime_jobs j LEFT JOIN runtime_job_actors a ON a.job_id=j.id WHERE j.id=? AND j.agent_id=?",(job_id,agent_id)).fetchone()
+            return None if row is None else {"actor_id":row[0]}
 
     def history(self, agent_id, job_id):
         with self.store.connection() as db:
@@ -71,11 +79,13 @@ class SQLiteRuntimeStore:
             return [JobTransition(*row) for row in db.execute(
                 "SELECT sequence,job_id,previous_status,status,occurred_at,reason FROM runtime_job_transitions WHERE job_id=? ORDER BY sequence",(job_id,))]
 
-    def enqueue(self, job):
+    def enqueue(self, job, actor_id=None):
         with self.store.connection() as db:
             db.execute("INSERT INTO runtime_jobs(id,agent_id,prompt,status,due_at) VALUES(?,?,?,?,?)",
                        (job.id, job.agent_id, job.prompt, job.status, job.due_at))
             self._event(db,job.id,None,"queued",time.time(),"manual_enqueue")
+            if actor_id is not None:
+                db.execute("INSERT INTO runtime_job_actors VALUES(?,?)",(job.id,actor_id))
 
     def checkpoint(self, lease, stage, now):
         if stage!="dispatch_pending" or not math.isfinite(now):
