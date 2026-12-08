@@ -281,3 +281,8 @@ With `AGENTJAM_AUTH_MODE=oidc`, set `AGENTJAM_OIDC_JWKS_FILE`, `AGENTJAM_OIDC_DI
 ## Workload-bound credentials
 
 Optional `AGENTJAM_LOCAL_TOKEN_SOURCE=bound` uses an explicit `api.local-token` purpose binding for the configured API workload. Set `AGENTJAM_CREDENTIAL_BINDINGS` to a JSON array of objects containing `provider` (`environment` or `file`), `reference` (an `AGENTJAM_SECRET_` name), `role`, `workload` and `purpose`; configure `AGENTJAM_SECRET_DIRECTORY` for POSIX file references. Unset the legacy `AGENTJAM_API_TOKEN` when enabling bound mode. File rotation uses atomic replacement with owner-only permissions. Existing Helm probes still use the legacy token configuration. Real external tools now require an explicit `AGENTJAM_ALLOWED_TOOLS` allowlist in addition to enable flags and identity checks. See [ADR 0037](docs/adr/0037-workload-credential-boundary.md).
+
+
+## MCP HTTP measurement pilot
+
+The optional development-only HTTP adapter supports a JSON-only subset of MCP 2025-06-18. Set `AGENTJAM_ENABLE_MCP_HTTP=true`, `AGENTJAM_MCP_SERVERS` to a JSON array of `{id,url,tool,read_only:true}` registrations with trusted HTTPS endpoints, and explicitly allow `mcp.<id>.measurement` in `AGENTJAM_ALLOWED_TOOLS`. Bind purpose `mcp.<id>` to an approved bearer credential for the tool-worker workload using `AGENTJAM_CREDENTIAL_BINDINGS`. The remote tool must have a fixed empty-object input schema (`additionalProperties:false`) and return numeric `structuredContent.value`. The restricted posture intentionally blocks remote MCP; no remote identity attestation, automatic discovery of trust, dynamic arguments, or general MCP compatibility is claimed. See [ADR 0038](docs/adr/0038-mcp-http-measurement-pilot.md).
