@@ -1,0 +1,74 @@
+name: Release candidate evidence
+on:
+  workflow_dispatch:
+    inputs:
+      python_image:
+        description: Approved python:3.13-slim image with sha256 digest
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHON_IMAGE: ${{ inputs.python_image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python scripts/check_release_inputs.py
+      - run: |
+          python -m venv .candidate
+          .candidate/bin/pip install --require-hashes -r requirements-release.txt
+          .candidate/bin/pip check
+      - run: |
+          cd frontend
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run build
+          npm audit --audit-level=high
+      - run: |
+          mkdir -p candidate
+          docker build -f Dockerfile.release --build-arg PYTHON_IMAGE="$PYTHON_IMAGE" --label org.opencontainers.image.revision="$GITHUB_SHA" -t agentjam:candidate .
+          sh scripts/smoke-container.sh agentjam:candidate
+          docker save agentjam:candidate -o candidate/backend.tar
+          tar -C frontend/dist -czf candidate/frontend.tar.gz .
+          docker image inspect agentjam:candidate --format '{{.Id}}' > candidate/image-id.txt
+          printf '%s\n' "$PYTHON_IMAGE" > candidate/base-image.txt
+          cp requirements-release.txt requirements-build.txt candidate/
+          cp frontend/package-lock.json candidate/
+      - name: Full image SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: agentjam:candidate
+          format: cyclonedx-json
+          output-file: candidate/image.cdx.json
+          upload-artifact: false
+      - name: Scan final image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: agentjam:candidate
+          format: json
+          output: candidate/image-scan.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+      - run: python scripts/release_manifest.py candidate "$GITHUB_SHA" > manifest.json && mv manifest.json candidate/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentjam-candidate-${{ github.sha }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14

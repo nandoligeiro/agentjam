@@ -1,0 +1,22 @@
+# Release candidate backend: digest and resolver-generated hashes are mandatory.
+ARG PYTHON_IMAGE
+FROM ${PYTHON_IMAGE} AS build
+WORKDIR /build
+COPY requirements-release.txt requirements-build.txt pyproject.toml ./
+COPY src ./src
+RUN python -m pip download --require-hashes --only-binary=:all: -r requirements-release.txt -d /wheels
+RUN python -m pip install --require-hashes --only-binary=:all: -r requirements-build.txt \
+    && python -m pip wheel --no-deps --no-build-isolation --wheel-dir /app-wheel .
+FROM ${PYTHON_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 AGENTJAM_DB=/data/agentjam.db
+RUN groupadd --gid 10001 agentjam && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin agentjam \
+    && mkdir -p /data && chown 10001:10001 /data
+COPY --from=build /wheels /wheels
+COPY --from=build /app-wheel /app-wheel
+COPY requirements-release.txt /tmp/requirements-release.txt
+RUN python -m pip install --no-index --find-links=/wheels --require-hashes -r /tmp/requirements-release.txt \
+    && python -m pip install --no-index --no-deps /app-wheel/*.whl \
+    && python -m pip check && rm -rf /wheels /app-wheel /tmp/requirements-release.txt
+WORKDIR /data
+USER 10001:10001
+CMD ["python","-m","uvicorn","agentjam.main:app","--host","127.0.0.1","--port","8000"]
