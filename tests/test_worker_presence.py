@@ -49,9 +49,10 @@ def test_heartbeat_failure_requests_stop(monkeypatch):
     registry=Mock()
     registry.heartbeat.return_value=False
     stopping=Event()
-    with WorkerHeartbeat(registry,"mock",stopping):
-        assert stopping.wait(3)
-    registry.stop.assert_called_once()
+    with pytest.raises(RuntimeError,match="supervisor restart required"):
+        with WorkerHeartbeat(registry,"mock",stopping):
+            assert stopping.wait(3)
+    registry.stop.assert_not_called()
 
 def test_abnormal_exit_not_marked_stopped(tmp_path):
     registry=SQLiteWorkerRegistry(SQLiteStore(str(tmp_path/"failure.db")))
