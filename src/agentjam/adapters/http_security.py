@@ -2,6 +2,10 @@
 import os
 import re
 import secrets
+import json
+from agentjam.adapters.oidc_keys import unique_object
+from agentjam.modules.governance.scoped_access import AgentReadGrants
+from agentjam.modules.governance.identity import Role
 from starlette.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from agentjam.adapters.identity import LocalAuthenticator
@@ -21,6 +25,7 @@ class LocalApiSecurity:
         self.app = app
         self.authenticator = authenticator or LocalAuthenticator(token)
         self.audit = audit
+        self.grants=AgentReadGrants.from_mapping(json.loads(os.getenv("AGENTJAM_AGENT_READ_GRANTS","{}"),object_pairs_hook=unique_object))
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -45,7 +50,7 @@ class LocalApiSecurity:
                 pass
             if principal is None:
                 response = JSONResponse({"detail":"Operator token required"}, status_code=401, headers={"WWW-Authenticate":"Bearer"})
-            elif not permits(principal,scope["method"],scope["path"]):
+            elif not (permits(principal,scope["method"],scope["path"]) or (principal.role is Role.AGENT_READER and self.grants.permits(principal.subject,scope["method"],scope["path"]))):
                 response = JSONResponse({"detail":"Role not authorized"},status_code=403)
             else:
                 scope.setdefault("state",{})["principal"]=principal

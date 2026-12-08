@@ -1,5 +1,5 @@
 import time
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from agentjam.modules.runtime.public import Runtime
 
@@ -24,9 +24,9 @@ def runtime_router(runtime: Runtime):
             raise HTTPException(404,"Agent not found")
 
     @router.post("/jobs", status_code=202)
-    def enqueue(agent_id: str, data: JobInput):
+    def enqueue(agent_id: str, data: JobInput, request: Request):
         verify(agent_id)
-        return runtime.enqueue(agent_id,data.prompt,time.time()+data.delay_seconds)
+        return runtime.enqueue(agent_id,data.prompt,time.time()+data.delay_seconds,request.state.principal.actor_id)
 
     @router.post("/events", status_code=202)
     def event(agent_id: str, data: EventInput):
@@ -59,6 +59,14 @@ def runtime_router(runtime: Runtime):
         if outcome=="terminal":
             raise HTTPException(409,"Job already terminal")
         return {"outcome":outcome}
+
+    @router.get("/jobs/{job_id}/actor")
+    def actor(agent_id: str, job_id: str):
+        verify(agent_id)
+        result=runtime.repository.job_actor(agent_id,job_id)
+        if result is None:
+            raise HTTPException(404,"Job not found")
+        return result
 
     @router.get("/jobs/{job_id}/history")
     def history(agent_id: str, job_id: str):
