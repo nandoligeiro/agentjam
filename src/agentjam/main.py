@@ -20,6 +20,8 @@ from agentjam.adapters.http_security import LocalApiSecurity, configured_token
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Query, Request
 from agentjam.adapters.identity import configured_authenticator
+from agentjam.adapters.credential_config import configured_credentials
+from agentjam.adapters.credential_token import BoundTokenAuthenticator
 from agentjam.adapters.actor_audit_sqlite import SQLiteActorAudit
 from pydantic import BaseModel, Field
 from agentjam.modules.agents.public import Agent
@@ -57,7 +59,17 @@ def create_app(path: str | None = None):
     app = FastAPI(title=distribution.spec.branding.name, version="0.1.0.dev0", docs_url=None, redoc_url=None, openapi_url=None)
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
     actor_audit=SQLiteActorAudit(store)
-    app.add_middleware(LocalApiSecurity,authenticator=configured_authenticator(configured_token()),audit=actor_audit)
+    credentials=configured_credentials(workload)
+    token_source=os.getenv("AGENTJAM_LOCAL_TOKEN_SOURCE","legacy")
+    if token_source=="bound":
+        if os.getenv("AGENTJAM_AUTH_MODE","local")!="local" or "AGENTJAM_API_TOKEN" in os.environ:
+            raise ValueError("Conflicting local token configuration")
+        authenticator=BoundTokenAuthenticator(credentials)
+    elif token_source=="legacy":
+        authenticator=configured_authenticator(configured_token())
+    else:
+        raise ValueError("Unknown local token source")
+    app.add_middleware(LocalApiSecurity,authenticator=authenticator,audit=actor_audit)
 
     @app.get("/identity/me")
     def identity(request: Request):
