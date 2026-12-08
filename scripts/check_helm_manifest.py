@@ -11,6 +11,8 @@ def main():
     assert deployment["spec"]["strategy"]["type"]=="Recreate"
     pod=deployment["spec"]["template"]["spec"]
     assert not pod["automountServiceAccountToken"] and not pod["hostNetwork"]
+    assert not pod["hostPID"] and not pod["hostIPC"] and not pod["shareProcessNamespace"]
+    assert deployment["spec"]["template"]["metadata"]["annotations"]["agentjam.io/auth-revision"]
     assert pod["securityContext"]["runAsNonRoot"]
     assert pod["securityContext"]["seccompProfile"]["type"]=="RuntimeDefault"
     containers={c["name"]:c for c in pod["containers"]}
@@ -22,6 +24,8 @@ def main():
         assert c["securityContext"]["capabilities"]["drop"]==["ALL"]
         assert c["resources"]["limits"]["memory"]
         assert any(m["name"]=="data" for m in c["volumeMounts"])
+    assert containers["worker"]["readinessProbe"]["exec"]["command"]==["python","-m","agentjam.worker_probe"]
+    assert "livenessProbe" not in containers["worker"]
     assert "127.0.0.1" in containers["api"]["command"]
     assert all("hostPath" not in v for v in pod["volumes"])
     assert all(e["name"]!="AGENTJAM_API_TOKEN" for e in containers["worker"]["env"])
