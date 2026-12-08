@@ -22,9 +22,12 @@ from agentjam.modules.runtime.public import Runtime
 from agentjam.modules.runtime.retry import RetryPolicy
 from agentjam.adapters.workers_sqlite import SQLiteWorkerRegistry
 from agentjam.adapters.worker_presence import WorkerHeartbeat
+from agentjam.adapters.worker_progress import WorkerProgress,marker_path
 
 def main():
     configured_workload("worker")
+    progress=WorkerProgress(marker_path())
+    progress.clear()
     telemetry=configured_telemetry("worker")
     logging.basicConfig(level=logging.INFO)
     distribution = configured_distribution()
@@ -58,8 +61,10 @@ def main():
                     telemetry.record("worker.tick","error",time.monotonic()-started)
                     raise
                 telemetry.record("worker.tick","processed" if processed else "idle",time.monotonic()-started)
+            progress.update(presence.id)
             if not processed:
                 stop.wait(1)
+        progress.clear()
         logging.info("AgentJam worker loop stopped (%s)",presence.id)
 
 if __name__ == "__main__":
