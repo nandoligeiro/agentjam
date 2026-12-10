@@ -6,6 +6,10 @@ Local-first modular workspace for persistent AI agents.
 ## Status
 Early walking skeleton: persistent agents and task history, manual execution through a mock provider. An experimental ACP v1 adapter is available. An initial web workspace and durable background runtime are available. Real isolation is not implemented. Do not connect sensitive repositories.
 
+## Container distribution (developer preview)
+
+The [GHCR preview workflow](.github/workflows/ghcr-preview.yml) validates and publishes the backend and restricted Helm OCI chart from main only. See the [GHCR installation guide](docs/enterprise/GHCR_PREVIEW.md) for actual version/digest retrieval, package visibility and limitations. No production release is implied.
+
 ## Run
 ```sh
 uv sync --extra dev
