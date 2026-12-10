@@ -1,0 +1,34 @@
+name: Enterprise validation evidence
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: enterprise-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AGENTJAM_PROVIDER: mock
+      AGENTJAM_EXECUTION_PROFILE: simulation
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[dev]'
+      - run: mkdir -p evidence && git rev-parse HEAD > evidence/revision.txt
+      - name: Synthetic security and recovery regression
+        run: |
+          pytest tests/test_enterprise_journey.py tests/test_security_regression.py tests/test_identity_snapshots.py tests/test_bound_credentials.py tests/test_standalone_reliability.py tests/test_worker_progress.py tests/test_job_leases.py --junitxml=evidence/regression.xml
+      - name: Bounded runtime baseline
+        run: python scripts/benchmark_standalone.py --jobs 100 > evidence/standalone-baseline.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-enterprise-evidence
+          path: evidence/
+          retention-days: 14
