@@ -61,6 +61,7 @@ def test_bound_api_token_rotation(tmp_path,monkeypatch):
         create_app(str(tmp_path/"db"))
 
 def test_real_tool_requires_explicit_allowlist(tmp_path,monkeypatch):
+    monkeypatch.setenv("AGENTJAM_EXECUTION_PROFILE","assisted")
     exe=tmp_path/"aws"
     exe.touch()
     for name,value in {"ENABLE_AWS_TOOL":"true","AWS_CLI":str(exe),"AWS_PROFILE":"fixture","AWS_REGION":"us-east-1","AWS_EXPECTED_ACCOUNT":"123456789012","AWS_EXPECTED_ARN":"arn:aws:iam::123456789012:user/test"}.items():
@@ -72,4 +73,10 @@ def test_real_tool_requires_explicit_allowlist(tmp_path,monkeypatch):
     with pytest.raises(LookupError):
         registry.run("aws.cloudwatch.alarm-count")
     monkeypatch.setenv("AGENTJAM_ALLOWED_TOOLS","aws.cloudwatch.alarm-count")
+    monkeypatch.setenv("AGENTJAM_EXECUTION_PROFILE","simulation")
+    simulated=configured_registry(store)
+    assert simulated.ids()==[]
+    with pytest.raises(LookupError):
+        simulated.run("aws.cloudwatch.alarm-count")
+    monkeypatch.setenv("AGENTJAM_EXECUTION_PROFILE","assisted")
     assert configured_registry(store).ids()==["aws.cloudwatch.alarm-count"]
