@@ -5,7 +5,17 @@ export AGENTJAM_WEB_IMAGE=agentjam-web:preview
 export AGENTJAM_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export COMPOSE_PROJECT_NAME="agentjam-smoke-$$"
 compose() { docker compose -f deploy/compose/compose.yaml "$@"; }
-trap 'compose down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+cleanup() {
+    status=$?
+    trap - EXIT
+    if [ "$status" -ne 0 ]; then
+        compose ps -a || true
+        compose logs --no-color --tail=60 worker web || true
+    fi
+    compose down -v --remove-orphans >/dev/null 2>&1 || true
+    exit "$status"
+}
+trap cleanup EXIT
 compose up -d --wait --wait-timeout 120
 python3 - <<'PY'
 import os,json,time,urllib.request,urllib.error
