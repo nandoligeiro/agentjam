@@ -45,3 +45,7 @@ Record release SHA, environment, gate, test procedure, expected result, observed
 8. Optional AIOps extension: isolated dependency direction, shadow mode and measured predictive accuracy.
 
 Existing issues #5, #6, #7, #8, #9, #10, #14, #18, #27 and #28 remain open. AIOps development may use synthetic fixtures but real integration activation is gated. No feature completeness claim is implied.
+
+## Consolidation assessment
+
+See [Readiness assessment](READINESS_ASSESSMENT.md) for the current engineering Go/No-Go and gate-specific blockers. The Enterprise validation evidence workflow records synthetic regression and benchmark results tied to the checked-out revision. A passing workflow does not authorize a controlled pilot or production release.
