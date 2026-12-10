@@ -47,7 +47,7 @@ def healthy(path,maximum_age,now=None):
             return False
         data=json.loads(raw)
         pid,updated=data["pid"],data["updated"]
-        if type(pid) is not int or pid<=1 or type(updated) not in (int,float) or not math.isfinite(updated):
+        if type(pid) is not int or pid<=0 or type(updated) not in (int,float) or not math.isfinite(updated):
             return False
         os.kill(pid,0)
         return 0<=now-updated<=maximum_age
