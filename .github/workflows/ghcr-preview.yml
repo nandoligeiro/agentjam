@@ -1,0 +1,97 @@
+name: GHCR developer preview
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ghcr-preview.yml'
+      - 'Dockerfile'
+      - 'src/**'
+      - 'pyproject.toml'
+      - 'scripts/smoke-container.sh'
+      - 'deploy/helm/agentjam/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ghcr-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ghcr-preview-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m pip check && pytest
+      - run: |
+          docker build --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.version=developer-preview -t agentjam:preview .
+          sh scripts/smoke-container.sh agentjam:preview
+      - run: |
+          helm lint deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml
+          helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml > rendered.yaml
+          python scripts/check_helm_manifest.py rendered.yaml
+      - name: Save tested preview artifacts
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p preview
+          docker save agentjam:preview -o preview/backend.tar
+          helm package deploy/helm/agentjam --version "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}" --destination preview
+          (cd preview && sha256sum backend.tar agentjam-*.tgz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: ghcr-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preview/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'nandoligeiro/agentjam'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ghcr-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preview
+      - name: Verify tested artifacts
+        run: |
+          (cd preview && sha256sum -c SHA256SUMS)
+          docker load -i preview/backend.tar
+          test "$(docker image inspect agentjam:preview --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+      - name: Authenticate and publish developer preview
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; helm registry logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/nandoligeiro/agentjam:preview-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker tag agentjam:preview "$image"
+          docker push "$image"
+          docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' > published-digests.txt
+          grep '^ghcr.io/nandoligeiro/agentjam@sha256:' published-digests.txt
+          helm push preview/agentjam-*.tgz oci://ghcr.io/nandoligeiro/charts
+          {
+            echo '## Developer preview (not production)'
+            echo
+            echo "Image: `$image`"
+            echo
+            echo 'Registry digest:'
+            cat published-digests.txt
+            echo
+            echo "Chart: `oci://ghcr.io/nandoligeiro/charts/agentjam`"
+            echo "Version: `0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}`"
+          } >> "$GITHUB_STEP_SUMMARY"
