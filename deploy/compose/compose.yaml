@@ -1,0 +1,79 @@
+# Single-user, local mock-only developer preview.
+# API and worker share a private network namespace owned by the web container.
+services:
+  web:
+    image: ${AGENTJAM_WEB_IMAGE:?Set the published web image}
+    ports:
+      - "127.0.0.1:5173:5173"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+  api:
+    image: ${AGENTJAM_IMAGE:?Set the published backend image}
+    network_mode: service:web
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      AGENTJAM_API_TOKEN: ${AGENTJAM_API_TOKEN:?Set a random operator token}
+      AGENTJAM_PROVIDER: mock
+      AGENTJAM_EXECUTION_PROFILE: simulation
+      AGENTJAM_SECURITY_POSTURE: restricted
+      AGENTJAM_WORKLOAD_ROLE: api
+      AGENTJAM_WORKLOAD_NAME: agentjam-api
+      AGENTJAM_TRACE_MODE: "off"
+    command: ["python","-m","uvicorn","agentjam.main:app","--host","127.0.0.1","--port","8000","--no-access-log"]
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ["CMD","python","-m","agentjam.probe","ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+  worker:
+    image: ${AGENTJAM_IMAGE:?Set the published backend image}
+    network_mode: service:web
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      AGENTJAM_PROVIDER: mock
+      AGENTJAM_EXECUTION_PROFILE: simulation
+      AGENTJAM_SECURITY_POSTURE: restricted
+      AGENTJAM_WORKLOAD_ROLE: worker
+      AGENTJAM_WORKLOAD_NAME: agentjam-worker
+      AGENTJAM_TRACE_MODE: "off"
+      AGENTJAM_WORKER_PROGRESS_FILE: /tmp/agentjam-worker-progress.json
+    command: ["python","-m","agentjam.worker"]
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD","python","-m","agentjam.worker_probe"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+volumes:
+  data:

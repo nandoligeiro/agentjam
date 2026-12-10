@@ -8,6 +8,9 @@ on:
       - 'pyproject.toml'
       - 'scripts/smoke-container.sh'
       - 'deploy/helm/agentjam/**'
+      - 'frontend/**'
+      - 'deploy/compose/**'
+      - 'scripts/smoke-compose.sh'
   push:
     branches: [main]
     paths:
@@ -38,13 +41,19 @@ jobs:
           helm lint deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml
           helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml > rendered.yaml
           python scripts/check_helm_manifest.py rendered.yaml
+      - name: Build and validate complete local workspace
+        run: |
+          docker build --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" -t agentjam-web:preview frontend
+          sh scripts/smoke-compose.sh
       - name: Save tested preview artifacts
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p preview
           docker save agentjam:preview -o preview/backend.tar
+          docker save agentjam-web:preview -o preview/web.tar
+          cp deploy/compose/compose.yaml preview/compose.yaml
           helm package deploy/helm/agentjam --version "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}" --destination preview
-          (cd preview && sha256sum backend.tar agentjam-*.tgz > SHA256SUMS)
+          (cd preview && sha256sum backend.tar web.tar compose.yaml agentjam-*.tgz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
@@ -69,6 +78,8 @@ jobs:
         run: |
           (cd preview && sha256sum -c SHA256SUMS)
           docker load -i preview/backend.tar
+          docker load -i preview/web.tar
+          test "$(docker image inspect agentjam-web:preview --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
           test "$(docker image inspect agentjam:preview --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
       - name: Authenticate and publish developer preview
         env:
@@ -83,15 +94,30 @@ jobs:
           docker push "$image"
           docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' > published-digests.txt
           grep '^ghcr.io/nandoligeiro/agentjam@sha256:' published-digests.txt
+          web="ghcr.io/nandoligeiro/agentjam-web:preview-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker tag agentjam-web:preview "$web"
+          docker push "$web"
+          backend_ref="$(docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep '^ghcr.io/nandoligeiro/agentjam@sha256:')"
+          web_ref="$(docker image inspect "$web" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep '^ghcr.io/nandoligeiro/agentjam-web@sha256:')"
+          printf 'AGENTJAM_IMAGE=%s\nAGENTJAM_WEB_IMAGE=%s\n' "$backend_ref" "$web_ref" > preview/images.env
           helm push preview/agentjam-*.tgz oci://ghcr.io/nandoligeiro/charts
           {
             echo '## Developer preview (not production)'
             echo
-            echo "Image: `$image`"
+            printf 'Image: %s\n' "$image"
+            printf 'Web image: %s\n' "$web_ref"
             echo
             echo 'Registry digest:'
             cat published-digests.txt
             echo
-            echo "Chart: `oci://ghcr.io/nandoligeiro/charts/agentjam`"
-            echo "Version: `0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}`"
+            echo 'Chart: oci://ghcr.io/nandoligeiro/charts/agentjam'
+            printf 'Version: %s\n' "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}"
           } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentjam-quickstart-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            preview/compose.yaml
+            preview/images.env
+          if-no-files-found: error
+          retention-days: 30

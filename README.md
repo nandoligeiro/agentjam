@@ -8,6 +8,8 @@ Early walking skeleton: persistent agents and task history, manual execution thr
 
 ## Container distribution (developer preview)
 
+For the complete local workspace without cloning the repository, see the [Docker Compose quickstart](docs/enterprise/QUICKSTART.md). Download the digest-pinned quickstart artifact from a successful GHCR preview run, configure a local operator token, and run `docker compose up -d --wait`.
+
 The [GHCR preview workflow](.github/workflows/ghcr-preview.yml) validates and publishes the backend and restricted Helm OCI chart from main only. See the [GHCR installation guide](docs/enterprise/GHCR_PREVIEW.md) for actual version/digest retrieval, package visibility and limitations. No production release is implied.
 
 ## Run
