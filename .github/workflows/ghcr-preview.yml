@@ -44,12 +44,12 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          test "$(docker info --format '{{.Architecture}}')" = "$(uname -m)"
+          case "$ARCH:$(docker info --format '{{.Architecture}}')" in amd64:x86_64|amd64:amd64|arm64:aarch64|arm64:arm64) ;; *) exit 1;; esac
           case "$ARCH:$(uname -m)" in amd64:x86_64|arm64:aarch64) ;; *) exit 1;; esac
       - run: python -m pip install -e '.[dev]'
       - run: python -m pip check && pytest
       - run: |
-          docker build --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.version=developer-preview -t agentjam:preview .
+          docker build --provenance=false --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.version=developer-preview -t agentjam:preview .
           sh scripts/smoke-container.sh agentjam:preview
       - if: matrix.arch == 'amd64'
         run: |
@@ -58,7 +58,9 @@ jobs:
           python scripts/check_helm_manifest.py rendered.yaml
       - name: Build and validate complete local workspace
         run: |
-          docker build --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" -t agentjam-web:preview frontend
+          docker build --provenance=false --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" -t agentjam-web:preview frontend
+          test "$(docker image inspect agentjam:preview --format '{{.Os}}/{{.Architecture}}')" = 'linux/${{ matrix.arch }}'
+          test "$(docker image inspect agentjam-web:preview --format '{{.Os}}/{{.Architecture}}')" = 'linux/${{ matrix.arch }}'
           sh scripts/smoke-compose.sh
       - name: Save tested preview artifacts
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -89,8 +91,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ghcr-preview-${{ github.run_id }}-${{ github.run_attempt }}
-          path: preview
+          pattern: ghcr-preview-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: previews
+          merge-multiple: false
       - name: Verify tested artifacts
         run: |
           set -eu
@@ -135,6 +138,7 @@ jobs:
             printf '%s@%s\n' "$repo" "$digest" > "$image.ref"
           done
           printf 'AGENTJAM_IMAGE=%s\nAGENTJAM_WEB_IMAGE=%s\n' "$(cat agentjam.ref)" "$(cat agentjam-web.ref)" > preview/images.env
+          cp *.index.json preview/
           helm push preview/agentjam-*.tgz oci://ghcr.io/nandoligeiro/charts
           {
             echo '## Multi-architecture developer preview (not production)'
@@ -148,6 +152,6 @@ jobs:
           path: |
             preview/compose.yaml
             preview/images.env
-            *.index.json
+            preview/*.index.json
           if-no-files-found: error
           retention-days: 30
