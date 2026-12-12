@@ -1,0 +1,130 @@
+name: Dependency candidate evidence
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dependency-candidate.yml'
+      - 'scripts/release-locks.sh'
+      - 'scripts/propose-release-bases.sh'
+      - 'scripts/check_candidate_bases.py'
+      - 'requirements-*.in'
+      - 'requirements-*.txt'
+      - 'pyproject.toml'
+      - 'Dockerfile.release*'
+      - 'frontend/package*.json'
+      - 'frontend/Dockerfile.release'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install pip-tools
+      - run: |
+          sh scripts/release-locks.sh
+          mkdir -p inputs/frontend
+          cp requirements-release.txt requirements-build.txt inputs/
+          cp frontend/package-lock.json inputs/frontend/
+          sh scripts/propose-release-bases.sh > inputs/bases.env
+          python scripts/check_candidate_bases.py inputs/bases.env
+          printf '%s\n' "$GITHUB_SHA" > inputs/revision.txt
+          (cd inputs && sha256sum requirements-*.txt frontend/package-lock.json bases.env revision.txt > SHA256SUMS)
+          cat inputs/bases.env
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-inputs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inputs/
+          if-no-files-found: error
+          retention-days: 30
+  validate:
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-inputs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inputs
+      - name: Verify and build candidate inputs
+        run: |
+          (cd inputs && sha256sum -c SHA256SUMS)
+          test "$(cat inputs/revision.txt)" = "$GITHUB_SHA"
+          python scripts/check_candidate_bases.py inputs/bases.env
+          cp inputs/requirements-*.txt .
+          cp inputs/frontend/package-lock.json frontend/
+          set -a
+          . inputs/bases.env
+          set +a
+          docker build -f Dockerfile.release --build-arg PYTHON_IMAGE="$PYTHON_IMAGE" -t agentjam:preview .
+          docker build -f frontend/Dockerfile.release --build-arg NODE_IMAGE="$NODE_IMAGE" --build-arg NGINX_IMAGE="$NGINX_IMAGE" -t agentjam-web:preview frontend
+          test "$(docker image inspect agentjam:preview --format '{{.Os}}/{{.Architecture}}')" = 'linux/${{ matrix.arch }}'
+          test "$(docker image inspect agentjam-web:preview --format '{{.Os}}/{{.Architecture}}')" = 'linux/${{ matrix.arch }}'
+          sh scripts/smoke-container.sh agentjam:preview
+          sh scripts/smoke-compose.sh
+          mkdir -p evidence
+          cp inputs/bases.env inputs/revision.txt inputs/SHA256SUMS evidence/
+          docker image inspect agentjam:preview agentjam-web:preview --format '{{.Id}}' > evidence/image-ids.txt
+      - name: Backend SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: agentjam:preview
+          format: cyclonedx-json
+          output-file: evidence/backend.cdx.json
+          upload-artifact: false
+      - name: Frontend SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: agentjam-web:preview
+          format: cyclonedx-json
+          output-file: evidence/web.cdx.json
+          upload-artifact: false
+      - name: Backend vulnerability gate
+        id: backend_scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: agentjam:preview
+          format: json
+          output: evidence/backend-scan.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+      - name: Frontend vulnerability gate
+        if: success() || steps.backend_scan.outcome == 'failure'
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: agentjam-web:preview
+          format: json
+          output: evidence/web-scan.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: false
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-evidence-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
