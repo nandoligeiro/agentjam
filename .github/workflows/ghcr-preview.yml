@@ -23,7 +23,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -32,18 +40,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Verify native runner architecture
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          case "$ARCH:$(docker info --format '{{.Architecture}}')" in amd64:x86_64|amd64:amd64|arm64:aarch64|arm64:arm64) ;; *) exit 1;; esac
+          case "$ARCH:$(uname -m)" in amd64:x86_64|arm64:aarch64) ;; *) exit 1;; esac
       - run: python -m pip install -e '.[dev]'
       - run: python -m pip check && pytest
       - run: |
-          docker build --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.version=developer-preview -t agentjam:preview .
+          docker build --provenance=false --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" --label org.opencontainers.image.version=developer-preview -t agentjam:preview .
           sh scripts/smoke-container.sh agentjam:preview
-      - run: |
+      - if: matrix.arch == 'amd64'
+        run: |
           helm lint deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml
           helm template agentjam deploy/helm/agentjam -f deploy/helm/agentjam/ci-values.yaml > rendered.yaml
           python scripts/check_helm_manifest.py rendered.yaml
       - name: Build and validate complete local workspace
         run: |
-          docker build --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" -t agentjam-web:preview frontend
+          docker build --provenance=false --label org.opencontainers.image.source=https://github.com/nandoligeiro/agentjam --label org.opencontainers.image.revision="$GITHUB_SHA" -t agentjam-web:preview frontend
+          test "$(docker image inspect agentjam:preview --format '{{.Os}}/{{.Architecture}}')" = 'linux/${{ matrix.arch }}'
+          test "$(docker image inspect agentjam-web:preview --format '{{.Os}}/{{.Architecture}}')" = 'linux/${{ matrix.arch }}'
           sh scripts/smoke-compose.sh
       - name: Save tested preview artifacts
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -52,12 +69,14 @@ jobs:
           docker save agentjam:preview -o preview/backend.tar
           docker save agentjam-web:preview -o preview/web.tar
           cp deploy/compose/compose.yaml preview/compose.yaml
-          helm package deploy/helm/agentjam --version "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}" --destination preview
-          (cd preview && sha256sum backend.tar web.tar compose.yaml agentjam-*.tgz > SHA256SUMS)
+          if [ '${{ matrix.arch }}' = amd64 ]; then
+            helm package deploy/helm/agentjam --version "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}" --destination preview
+          fi
+          (cd preview && sha256sum backend.tar web.tar compose.yaml > SHA256SUMS && if [ '${{ matrix.arch }}' = amd64 ]; then sha256sum agentjam-*.tgz >> SHA256SUMS; fi)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
-          name: ghcr-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ghcr-preview-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: preview/
           if-no-files-found: error
           retention-days: 7
@@ -72,16 +91,30 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ghcr-preview-${{ github.run_id }}-${{ github.run_attempt }}
-          path: preview
+          pattern: ghcr-preview-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: previews
+          merge-multiple: false
       - name: Verify tested artifacts
         run: |
-          (cd preview && sha256sum -c SHA256SUMS)
-          docker load -i preview/backend.tar
-          docker load -i preview/web.tar
-          test "$(docker image inspect agentjam-web:preview --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
-          test "$(docker image inspect agentjam:preview --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
-      - name: Authenticate and publish developer preview
+          set -eu
+          for arch in amd64 arm64; do
+            dir="previews/ghcr-preview-$arch-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            docker load -i "$dir/backend.tar"
+            docker load -i "$dir/web.tar"
+            for image in agentjam agentjam-web; do
+              test "$(docker image inspect "$image:preview" --format '{{.Os}}/{{.Architecture}}')" = "linux/$arch"
+              test "$(docker image inspect "$image:preview" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+              docker tag "$image:preview" "$image:tested-$arch"
+              docker image rm "$image:preview"
+            done
+          done
+          amd="previews/ghcr-preview-amd64-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          arm="previews/ghcr-preview-arm64-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cmp "$amd/compose.yaml" "$arm/compose.yaml"
+          mkdir -p preview
+          cp "$amd/compose.yaml" "$amd"/agentjam-*.tgz preview/
+      - name: Publish tested platform images and OCI indexes
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -89,29 +122,29 @@ jobs:
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true; helm registry logout ghcr.io >/dev/null 2>&1 || true' EXIT
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          image="ghcr.io/nandoligeiro/agentjam:preview-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker tag agentjam:preview "$image"
-          docker push "$image"
-          docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' > published-digests.txt
-          grep '^ghcr.io/nandoligeiro/agentjam@sha256:' published-digests.txt
-          web="ghcr.io/nandoligeiro/agentjam-web:preview-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker tag agentjam-web:preview "$web"
-          docker push "$web"
-          backend_ref="$(docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep '^ghcr.io/nandoligeiro/agentjam@sha256:')"
-          web_ref="$(docker image inspect "$web" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep '^ghcr.io/nandoligeiro/agentjam-web@sha256:')"
-          printf 'AGENTJAM_IMAGE=%s\nAGENTJAM_WEB_IMAGE=%s\n' "$backend_ref" "$web_ref" > preview/images.env
+          tag="preview-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for image in agentjam agentjam-web; do
+            repo="ghcr.io/nandoligeiro/$image"
+            for arch in amd64 arm64; do
+              docker tag "$image:tested-$arch" "$repo:$tag-$arch"
+              docker push "$repo:$tag-$arch"
+              docker image inspect "$repo:$tag-$arch" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$repo@sha256:" > "$image-$arch.ref"
+            done
+            docker buildx imagetools create --tag "$repo:$tag" "$(cat "$image-amd64.ref")" "$(cat "$image-arm64.ref")"
+            docker buildx imagetools inspect "$repo:$tag" --raw > "$image.index.json"
+            python -c 'import json,sys; d=json.load(open(sys.argv[1])); m=d["manifests"]; assert len(m)==2; assert {(x["platform"]["os"],x["platform"]["architecture"]) for x in m}=={("linux","amd64"),("linux","arm64")}; assert {x["digest"] for x in m}==set(sys.argv[2:])' "$image.index.json" "$(cut -d@ -f2 "$image-amd64.ref")" "$(cut -d@ -f2 "$image-arm64.ref")"
+            digest="$(docker buildx imagetools inspect "$repo:$tag" | awk '/^Digest:/ {print $2; exit}')"
+            printf '%s\n' "$digest" | grep -Ex 'sha256:[0-9a-f]{64}'
+            printf '%s@%s\n' "$repo" "$digest" > "$image.ref"
+          done
+          printf 'AGENTJAM_IMAGE=%s\nAGENTJAM_WEB_IMAGE=%s\n' "$(cat agentjam.ref)" "$(cat agentjam-web.ref)" > preview/images.env
+          cp *.index.json preview/
           helm push preview/agentjam-*.tgz oci://ghcr.io/nandoligeiro/charts
           {
-            echo '## Developer preview (not production)'
-            echo
-            printf 'Image: %s\n' "$image"
-            printf 'Web image: %s\n' "$web_ref"
-            echo
-            echo 'Registry digest:'
-            cat published-digests.txt
-            echo
-            echo 'Chart: oci://ghcr.io/nandoligeiro/charts/agentjam'
-            printf 'Version: %s\n' "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}"
+            echo '## Multi-architecture developer preview (not production)'
+            cat preview/images.env
+            echo 'Platforms: linux/amd64, linux/arm64'
+            printf 'Chart version: %s\n' "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -119,5 +152,6 @@ jobs:
           path: |
             preview/compose.yaml
             preview/images.env
+            preview/*.index.json
           if-no-files-found: error
           retention-days: 30
