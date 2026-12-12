@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!requirements-release.txt
+!requirements-build.txt
+!src/
+!src/**
+**/__pycache__
+**/*.pyc
