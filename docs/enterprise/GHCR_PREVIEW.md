@@ -1,8 +1,8 @@
 # GHCR developer preview
 
-This channel publishes a tested backend image and restricted mock-only Helm chart. It is not a signed release, reproducible build, or enterprise pilot approval. Linux amd64 only. The frontend remains a separate local development/build artifact.
+This channel publishes tested backend and frontend images and a restricted mock-only Helm chart. It is not a signed release, reproducible build, or enterprise pilot approval. New successful multiarch runs target linux/amd64 and linux/arm64. Both native runner jobs must pass before publishing. Each platform image is transferred as a checksummed archive, verified for architecture and revision, pushed separately, and combined by digest into a validated manifest index. No rebuild in the publishing job. Quickstart references the indexes rather than platform tags. Prior previews remain amd64-only.
 
-The GHCR developer preview workflow validates pull requests without registry write permission. On the initial merge of the workflow into main, and on subsequent manual dispatches from main, it builds and smoke-tests the backend, validates the chart, packages both, and transfers the tested artifacts to a separate publishing job with packages:write. It uses the built-in GITHUB_TOKEN, not a Docker Hub account. Unique preview tags include commit, run and attempt; no latest or stable tag. Tags are not immutable by policy; install by digest. Publication is not atomic across image and chart. Inspect both before use.
+The GHCR developer preview workflow validates pull requests without registry write permission. On the initial merge of the workflow into main, and on subsequent manual dispatches from main, it builds and smoke-tests the backend, validates the chart, packages both, and transfers the tested artifacts to a separate publishing job with packages:write. It uses the built-in GITHUB_TOKEN, not a Docker Hub account. Unique preview tags include commit, run and attempt; no latest or stable tag. Tags are not immutable by policy; install by digest. Publication is not atomic across image and chart. Inspect all artifacts before use. If rerunning a failed publication, rerun all jobs so both platform archives share the same run attempt. Native CI does not validate macOS/Rancher Desktop directly. Preview manifest creation intentionally does not claim signed provenance; the signed candidate pipeline remains a separate gate.
 
 The first upload may create private packages. The owner must review package visibility and explicitly make the intended preview packages public if anonymous pulls are desired. Do not grant public access to any private organizational package.
 
@@ -20,7 +20,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
   "$IMAGE" python -c 'import agentjam; print("AgentJam package available")'
 ```
 
-For the existing isolated API smoke use scripts/smoke-container.sh with the digest. No ports are published by that smoke. The backend binds loopback inside its container; ordinary Docker port mapping is not a supported UI installation. Do not change the bind to a shared network. A packaged frontend and safe local Compose topology remain follow-up work.
+For the existing isolated API smoke use scripts/smoke-container.sh with the digest. No ports are published by that smoke. The backend binds loopback inside its container; ordinary Docker port mapping is not a supported UI installation. Do not change the bind to a shared network. For local UI installation, use the [Compose quickstart](QUICKSTART.md).
 
 ## Kubernetes preview
 
