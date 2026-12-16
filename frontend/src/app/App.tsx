@@ -19,18 +19,33 @@ const community:Distribution={name:"community",branding:{name:"AgentJam",tagline
 export function App(){
   const [token,setToken]=useState("");
   const [unlocked,setUnlocked]=useState(false);
-  const [checking,setChecking]=useState(false);
+  const [checking,setChecking]=useState(true);
   const [accessError,setAccessError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    const expired=()=>{if(active)setUnlocked(false)};
+    window.addEventListener("agentjam:session-expired",expired);
+    request<{role:string}>("/identity/me").then(identity=>{
+      if(active)setUnlocked(identity.role==="operator");
+    }).catch(()=>{}).finally(()=>{if(active)setChecking(false)});
+    return()=>{active=false;window.removeEventListener("agentjam:session-expired",expired)};
+  },[]);
   async function unlock(e:FormEvent){
     e.preventDefault();if(checking)return;setChecking(true);setAccessError("");
     setOperatorToken(token.trim());setToken("");
-    try{const identity=await request<{role:string}>("/identity/me");if(identity.role!=="operator")throw new Error("The workspace currently requires an operator role.");setUnlocked(true);}
+    try{const identity=await request<{role:string}>("/identity/session",{method:"POST"});if(identity.role!=="operator")throw new Error("The workspace currently requires an operator role.");setUnlocked(true);}
     catch(e){setOperatorToken("");setAccessError(errorMessage(e));}
-    finally{setChecking(false);}
+    finally{setOperatorToken("");setChecking(false);}
   }
-  function lock(){setOperatorToken("");setUnlocked(false);}
-  if(!unlocked)return <main className="runtime-panel" style={{maxWidth:520,margin:"10vh auto"}}><span className="eyebrow">AgentJam / Local access</span><h2>Unlock workspace</h2><p>Enter the configured local operator token or an authorized JWT. It stays in memory until reload or lock.</p>{accessError&&<p className="error" role="alert">{accessError}</p>}<form onSubmit={unlock}><label>Access token<input disabled={checking} type="password" autoComplete="off" required minLength={32} maxLength={16384} value={token} onChange={e=>setToken(e.target.value)}/></label><button className="primary-button" disabled={checking}>{checking?"Checking…":"Unlock"}</button></form></main>;
-  return <Workspace onLock={lock}/>;
+  async function lock(){
+    if(checking)return;
+    setChecking(true);setAccessError("");
+    try{await request("/identity/logout",{method:"POST"});setUnlocked(false);}
+    catch(e){setAccessError(errorMessage(e));}
+    finally{setOperatorToken("");setChecking(false);}
+  }
+  if(!unlocked)return <main className="runtime-panel" style={{maxWidth:520,margin:"10vh auto"}}><span className="eyebrow">AgentJam / Local access</span><h2>Unlock workspace</h2><p>Enter the configured local operator token or an authorized JWT. A secure browser session survives page refresh until expiry or lock.</p>{accessError&&<p className="error" role="alert">{accessError}</p>}<form onSubmit={unlock}><label>Access token<input disabled={checking} type="password" autoComplete="off" required minLength={32} maxLength={16384} value={token} onChange={e=>setToken(e.target.value)}/></label><button className="primary-button" disabled={checking}>{checking?"Checking…":"Unlock"}</button></form></main>;
+  return <>{accessError&&<p className="error" role="alert">{accessError}</p>}<Workspace onLock={lock}/></>;
 }
 function Workspace({onLock}:{onLock:()=>void}){
   const [distribution,setDistribution]=useState<Distribution>(community);
