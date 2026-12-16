@@ -8,6 +8,12 @@ AUTH = {**ORIGIN, "Authorization": "Bearer " + TOKEN}
 
 
 async def endpoint(scope, receive, send):
+    if scope["type"] == "lifespan":
+        while True:
+            message = await receive()
+            await send({"type": message["type"] + ".complete"})
+            if message["type"] == "lifespan.shutdown":
+                return
     await JSONResponse({"role": scope["state"]["principal"].role.value})(scope, receive, send)
 
 
