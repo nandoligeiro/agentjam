@@ -11,6 +11,7 @@ on:
       - 'frontend/**'
       - 'deploy/compose/**'
       - 'scripts/smoke-compose.sh'
+      - 'tests/test_quickstart_launcher.py'
   push:
     branches: [main]
     paths:
@@ -74,12 +75,12 @@ jobs:
           mkdir -p preview
           docker save agentjam:preview -o preview/backend.tar
           docker save agentjam-web:preview -o preview/web.tar
-          cp deploy/compose/compose.yaml preview/compose.yaml
+          cp deploy/compose/compose.yaml deploy/compose/agentjam.sh preview/
           python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])' > preview/version.txt
           if [ '${{ matrix.arch }}' = amd64 ]; then
             helm package deploy/helm/agentjam --version "0.2.0-preview.g${GITHUB_SHA}.r${GITHUB_RUN_ID}.a${GITHUB_RUN_ATTEMPT}" --destination preview
           fi
-          (cd preview && sha256sum backend.tar web.tar compose.yaml version.txt > SHA256SUMS && if [ '${{ matrix.arch }}' = amd64 ]; then sha256sum agentjam-*.tgz >> SHA256SUMS; fi)
+          (cd preview && sha256sum backend.tar web.tar compose.yaml agentjam.sh version.txt > SHA256SUMS && if [ '${{ matrix.arch }}' = amd64 ]; then sha256sum agentjam-*.tgz >> SHA256SUMS; fi)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
@@ -120,8 +121,9 @@ jobs:
           arm="previews/ghcr-preview-arm64-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           cmp "$amd/compose.yaml" "$arm/compose.yaml"
           cmp "$amd/version.txt" "$arm/version.txt"
+          cmp "$amd/agentjam.sh" "$arm/agentjam.sh"
           mkdir -p preview
-          cp "$amd/compose.yaml" "$amd/version.txt" "$amd"/agentjam-*.tgz preview/
+          cp "$amd/compose.yaml" "$amd/agentjam.sh" "$amd/version.txt" "$amd"/agentjam-*.tgz preview/
       - name: Publish tested platform images and OCI indexes
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -161,6 +163,7 @@ jobs:
           name: agentjam-quickstart-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             preview/compose.yaml
+            preview/agentjam.sh
             preview/images.env
             preview/version.txt
             preview/*.index.json
