@@ -31,7 +31,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 and unlock with the configured operator token. Create an agent and run tasks. The timeline displays persisted independent task results, not conversational context. Mock remains the default. Node.js 22 recommended. Run `npm test` and `npm run build` for checks. Development and preview are loopback-only; do not expose the local API or UI.
+Open http://127.0.0.1:5173 and unlock with the configured operator token. An empty workspace opens guided agent creation. Create an agent by naming its purpose, then explicitly run a task. In mock mode, optional synthetic examples fill the form and task prompt without executing anything automatically. Existing workspaces continue to open Operations; the provider and governance controls are unchanged. The timeline displays persisted independent task results, not conversational context. Mock remains the default. Node.js 22 recommended. Run `npm test` and `npm run build` for checks. Development and preview are loopback-only; do not expose the local API or UI.
 
 ## Workspace design system
 
