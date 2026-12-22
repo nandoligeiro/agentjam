@@ -83,6 +83,9 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 .view-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); padding: 12px 5px; font-size: 13px; min-height: 46px; white-space: nowrap; }
 .view-tabs button:hover:not(:disabled) { color: var(--text); background: transparent; }
 .view-tabs button[aria-pressed=true] { color: var(--accent); border-bottom-color: var(--accent); }
+.workspace-nav { background: var(--sidebar); }
+.agent-nav { background: var(--canvas); gap: 12px; }
+.agent-nav button { min-height: 40px; padding: 9px 5px; font-size: 12px; }
 .workspace-body { display: grid; grid-template-columns: minmax(0,1fr); flex: 1; min-height: 0; }
 .workspace-body.with-inspector { grid-template-columns: minmax(0,1fr) 272px; }
 .main-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
