@@ -2,9 +2,10 @@ import {useEffect,useState} from "react";
 import {request,errorMessage} from "../../shared/api";
 import {Status} from "../../shared/ui/Status";
 import type {Agent} from "../agents/api";
+import {getAgentPolicy,type AgentPolicy} from "../governance/api";
+export type {AgentPolicy} from "../governance/api";
 
 export type ConnectionConfiguration={provider:string;profile:string;posture:string};
-export type AgentPolicy={provider:string;capability:string;profile:string;decision:"allow"|"deny"|"require_approval"};
 export type WorkerPresence={observed_at:number;workers:{provider:string;status:string}[]};
 
 export function connectionGuidance(config:ConnectionConfiguration){
@@ -33,7 +34,7 @@ export function ConnectionsPanel({agent,onTasks}:{agent?:Agent;onTasks:()=>void}
   useEffect(()=>{
     let active=true;
     setConfiguration(null);setWorkers(null);setPolicy(null);setErrors([]);setUpdated(null);
-    const getPolicy=agent?request<AgentPolicy>("/agents/"+encodeURIComponent(agent.id)+"/execution-policy"):Promise.resolve(null);
+    const getPolicy=agent?getAgentPolicy(agent.id):Promise.resolve(null);
     void Promise.allSettled([request<ConnectionConfiguration>("/operations/configuration"),request<WorkerPresence>("/runtime/workers"),getPolicy] as const).then(results=>{
       if(!active)return;
       const [c,w,p]=results;
