@@ -33,7 +33,7 @@ docker compose -p agentjam-http-pilot --env-file pilot.env \
   -f compose.yaml -f compose.http-pilot.yaml up -d --wait web api
 ```
 
-Open http://127.0.0.1:5173 and unlock with the local token from pilot.env. Create a synthetic agent. Initially, the policy denies all inference. Open Connections, select the agent, and copy the approval policy template into the AGENTJAM_EXECUTION_POLICY entry in pilot.env (merge other entries if present). Keep the single quotes around the JSON. Recreate the API with the same command so the reviewed policy is loaded. Do not enable the worker. In Tasks, request approval, review the exact synthetic prompt and execute once from Operations → Human approvals. Review the persisted result and audit. A failed request is not evidence that the service did not receive it; never retry automatically.
+Open http://127.0.0.1:5173 and unlock with the local token from pilot.env. Create a synthetic agent. Initially, the policy denies all inference. Open Connections, select the agent, and copy the approval policy template into the AGENTJAM_EXECUTION_POLICY entry in pilot.env (merge other entries if present). Keep the single quotes around the JSON. Recreate the API with the same command so the reviewed policy is loaded. Do not enable the worker. In Tasks, request approval, review the exact synthetic prompt and instructions, explicitly approve once, then choose Execute once. Operations → Human approvals remains available for workspace-wide review and reconciliation. Review the persisted result and audit. A failed request is not evidence that the service did not receive it; never retry automatically.
 
 Stop with the same Compose project and files (the overlay requires its configuration to be present even for stop):
 
