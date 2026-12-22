@@ -81,7 +81,7 @@ export function TaskWorkspace({agent,provider,busy,onBusy,onConnections,onOperat
     void work(()=>loadReview(created));
   }
   function decide(approve:boolean){
-    if(approval?.kind!=="pending"||!approval.review||!approvalActions(approval).decide)return;
+    if(policyLoading||action!=="approval"||approval?.kind!=="pending"||!approval.review||!approvalActions(approval).decide)return;
     const {approval:created,review}=approval;
     void work(async()=>{
       try{
@@ -94,7 +94,7 @@ export function TaskWorkspace({agent,provider,busy,onBusy,onConnections,onOperat
     });
   }
   function execute(){
-    if(approval?.kind!=="approved"||!approvalActions(approval).execute)return;
+    if(policyLoading||action!=="approval"||approval?.kind!=="approved"||!approvalActions(approval).execute)return;
     const id=approval.approval.id;
     void work(async()=>{
       try{append(await executeApproval(id));if(mounted.current){setApproval(null);setNotice("Approved task completed.");}}
@@ -117,7 +117,7 @@ export function TaskWorkspace({agent,provider,busy,onBusy,onConnections,onOperat
       {policyError&&<p role="alert" className="error">{policyError}</p>}
       {notice&&<p role="status">{notice}</p>}
       {error&&<p role="alert" className="error">{error}</p>}
-      {approval?<InlineApprovalCard state={approval} busy={busy} onReview={inspect} onDecision={decide} onExecute={execute} onOperations={onOperations}/>:<>
+      {approval?<InlineApprovalCard state={approval} busy={busy} policyValid={!policyLoading&&action==="approval"} onReview={inspect} onDecision={decide} onExecute={execute} onOperations={onOperations}/>:<>
         {action==="blocked"&&<p>Ask the deployment operator to review the agent policy. Your draft is not sent.</p>}
         {provider!=="mock"&&<p className="muted">Tasks and selected context may be sent to the configured real provider. Use only approved data.</p>}
         <label htmlFor="task-prompt">New task</label><textarea id="task-prompt" rows={3} required maxLength={20000} value={prompt} onChange={e=>setPrompt(e.target.value)} disabled={busy} placeholder="Describe the task…"/>
