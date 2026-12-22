@@ -43,7 +43,7 @@ docker compose -p agentjam-http-pilot --env-file pilot.env \
 unset AGENTJAM_SECRET_HTTP_TOKEN
 ```
 
-The pilot volume is retained. Do not use the pilot launcher on the standard preview. Background admission, delegation and goal creation/start are blocked; worker startup is unsupported. Existing cleanup/read endpoints remain available. Stop all writers before any state maintenance. Do not migrate preview data to the pilot.
+The pilot volume is retained. The standard launcher controls only the mock preview; use the explicit overlay commands for the pilot. Background admission, delegation and goal creation/start are blocked; worker startup is unsupported. Existing cleanup/read endpoints remain available. Stop all writers before any state maintenance. Do not migrate preview data to the pilot.
 
 ## Local source equivalent
 
