@@ -8,11 +8,13 @@ class DelegateInput(BaseModel):
     target_agent_id: str = Field(min_length=1,max_length=128)
     prompt: str = Field(min_length=1,max_length=20000)
 
-def orchestration_router(service: Orchestration):
+def orchestration_router(service: Orchestration, *, allow_background: bool = True):
     router = APIRouter(prefix="/agents/{agent_id}/delegations")
 
     @router.post("",status_code=202)
     def delegate(agent_id: str, data: DelegateInput):
+        if not allow_background:
+            raise HTTPException(409, "Provider supports manual tasks only")
         try:
             return service.delegate(agent_id,data.parent_job_id,data.target_agent_id,data.prompt,time.time())
         except LookupError as exc:
