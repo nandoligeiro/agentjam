@@ -29,7 +29,7 @@ from agentjam.modules.tasks.public import TaskService
 from agentjam.adapters.sqlite import SQLiteStore
 from agentjam.adapters.provider_config import configured_provider
 from agentjam.adapters.distribution_config import configured_distribution
-from agentjam.modules.distribution.public import public_metadata
+from agentjam.modules.distribution.public import public_metadata, effective_agent_templates
 from agentjam.adapters.context_config import configured_context
 from agentjam.modules.tasks.public import ProviderError
 
@@ -144,6 +144,11 @@ def create_app(path: str | None = None):
     @app.get("/distribution")
     def distribution_info():
         return public_metadata(distribution)
+
+    @app.get("/agent-templates")
+    def agent_templates():
+        # Operator-only, read-only instruction drafts; no side effects.
+        return effective_agent_templates(distribution)
 
     @app.get("/health")
     def health():
