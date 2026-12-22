@@ -24,6 +24,6 @@ export function approvalActions(state:InlineApproval|null){
   return {
     loadReview:state?.kind==="pending"&&state.review===null,
     decide:state?.kind==="pending"&&state.review!==null&&reviewMatches(state.approval,state.review),
-    execute:state?.kind==="approved",
+    execute:state?.kind==="approved"&&reviewMatches(state.approval,state.review),
   };
 }
