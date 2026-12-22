@@ -210,3 +210,15 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 .inline-approval-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
 .inline-approval-actions button { margin:0; }
 @media(max-width:700px){.inline-approval{max-height:55vh}}
+
+/* Agent catalog: provider-neutral instruction drafts. */
+.agent-catalog { margin:0 0 16px; display:grid; gap:8px; }
+.agent-catalog h3 { margin:0; font-size:16px; }
+.agent-catalog > p { color:var(--muted); font-size:13px; }
+.template-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:360px; overflow:auto; padding:3px; }
+button.template-option { text-align:left; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:4px; padding:12px; min-height:94px; background:var(--panel); overflow-wrap:anywhere; }
+button.template-option span { color:var(--muted); font-size:12px; line-height:1.5; }
+button.template-option[aria-pressed=true] { border-color:var(--accent); box-shadow:inset 2px 0 var(--accent); }
+.catalog-feedback { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.draft-confirm { border-color:var(--warning); }
+@media(max-width:700px){.template-grid{grid-template-columns:1fr;max-height:300px}.template-option{min-height:0}}
