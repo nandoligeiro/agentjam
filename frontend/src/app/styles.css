@@ -191,3 +191,12 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weig
 .create-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
 .empty .sample-note { margin-top:12px; }
 @media(max-width:700px){.create-example{align-items:flex-start;flex-wrap:wrap}.create-intro{gap:12px}}
+
+.connections-panel { max-width:1200px; width:100%; margin:0 auto; }
+.connection-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:12px; }
+.connection-card { display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin:0; }
+.connection-card h3 { margin:0 0 4px; }
+.connection-card p { margin:0; color:var(--muted); }
+.connection-card button { margin-top:8px; }
+.connection-details { margin-top:20px; padding:16px; border:1px solid var(--border); border-radius:var(--radius); color:var(--muted); }
+.connection-details summary { cursor:pointer; color:var(--text); font-weight:600; }
