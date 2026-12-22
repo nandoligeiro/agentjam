@@ -34,7 +34,7 @@ esac
 """)
         docker.chmod(0o700)
         self.env = dict(os.environ, PATH=f"{self.path}:{os.environ['PATH']}")
-        for key in ("DOCKER_HOST", "DOCKER_CONTEXT"):
+        for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "COMPOSE_PROJECT_NAME", "COMPOSE_PROFILES"):
             self.env.pop(key, None)
 
     def run_launcher(self, command="start"):
@@ -92,6 +92,115 @@ esac
         (self.path / ".env").symlink_to(other)
         self.assertNotEqual(self.run_launcher().returncode, 0)
         self.assertEqual(other.read_text(), "secret")
+
+    def prepare_upgrade(self):
+        """Fake distinct projects/volumes and a streamed maintenance snapshot."""
+        candidate = self.path / "candidate"
+        candidate.mkdir()
+        (candidate / "images.env").write_text(MANIFEST.replace("a" * 64, "c" * 64))
+        shutil.copy(self.path / "compose.yaml", candidate)
+        docker = self.path / "docker"
+        docker.write_text("""#!/bin/sh
+case "$1" in
+    context) echo unix:///tmp/test-docker.sock ;;
+    info) exit 0 ;;
+    compose)
+        shift
+        if [ "$1" = version ]; then exit 0; fi
+        project=base
+        if [ "$1" = -p ]; then project=$2; shift 2; fi
+        shift 4
+        printf '%s %s\\n' "$project" "$*" >> calls
+        case "$*" in
+            'ps -aq api') if [ "$project" = base ]; then echo aa; else echo cc; fi ;;
+            'ps -aq worker') if [ "$project" = base ]; then echo bb; else echo dd; fi ;;
+            pull) exit "${FAIL_PULL:-0}" ;;
+            'up -d --wait --wait-timeout 180') if [ "$project" != base ]; then exit "${FAIL_UP:-0}"; fi ;;
+        esac ;;
+    inspect)
+        case "$4" in aa|bb) echo base_data;; cc|dd) echo candidate_data;; *) exit 1;; esac ;;
+    ps) if [ "${LIVE_VOLUME:-0}" = 1 ]; then echo running; fi ;;
+    run)
+        printf 'maintenance %s\\n' "$*" >> calls
+        case "$*" in
+            *'source=base_data,target=/data'*)
+                [ "${FAIL_BACKUP:-0}" = 0 ] || exit 1
+                printf 'synthetic verified backup' ;;
+            *'source=candidate_data,target=/data'*)
+                [ "${FAIL_RESTORE:-0}" = 0 ] || exit 1
+                [ "$(cat)" = 'synthetic verified backup' ] || exit 1 ;;
+            *) exit 1 ;;
+        esac ;;
+    *) exit 19 ;;
+esac
+""")
+        docker.chmod(0o700)
+        self.assertEqual(self.run_launcher().returncode, 0)
+        return candidate
+
+    def upgrade(self, candidate):
+        return subprocess.run(["sh", str(self.path / "agentjam.sh"), "upgrade", str(candidate)],
+                              cwd="/", env=self.env, text=True, capture_output=True)
+
+    def rollback(self):
+        return subprocess.run(["sh", str(self.path / "agentjam.sh"), "rollback", "--accept-previous-state"],
+                              cwd="/", env=self.env, text=True, capture_output=True)
+
+    def test_upgrade_copies_to_new_volume_and_rolls_back(self):
+        candidate = self.prepare_upgrade()
+        original = (self.path / ".env").read_text()
+        token = self.run_launcher("token").stdout
+        result = self.upgrade(candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        active = (self.path / ".agentjam-active").read_text().strip()
+        release = self.path / ".agentjam-releases" / active
+        self.assertEqual((release / "backup.db").read_text(), "synthetic verified backup")
+        self.assertEqual((release / "backup.db").stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.path / ".env").read_text(), original)
+        self.assertEqual(self.run_launcher("token").stdout, token)
+        self.assertNotIn(token.strip(), result.stdout + result.stderr)
+        self.assertNotEqual(self.run_launcher("rollback").returncode, 0)
+        result = self.rollback()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.path / ".agentjam-active").read_text().strip(), "base")
+        self.assertTrue(release.exists())
+        calls = (self.path / "calls").read_text()
+        self.assertLess(calls.index("base stop"), calls.index("maintenance "))
+        self.assertNotIn("down", calls)
+
+    def test_failed_preflight_does_not_stop_current_stack(self):
+        candidate = self.prepare_upgrade()
+        self.env["FAIL_PULL"] = "1"
+        self.assertNotEqual(self.upgrade(candidate).returncode, 0)
+        self.assertFalse((self.path / ".agentjam-active").exists())
+        self.assertNotIn("base stop", (self.path / "calls").read_text())
+
+    def test_backup_or_restore_failure_never_activates_candidate(self):
+        candidate = self.prepare_upgrade()
+        for key in ("LIVE_VOLUME", "FAIL_BACKUP", "FAIL_RESTORE"):
+            with self.subTest(key=key):
+                self.env[key] = "1"
+                self.assertNotEqual(self.upgrade(candidate).returncode, 0)
+                self.assertFalse((self.path / ".agentjam-active").exists())
+                self.assertFalse((self.path / ".agentjam-lock").exists())
+                del self.env[key]
+                self.assertEqual(self.run_launcher().returncode, 0)
+
+    def test_failed_candidate_start_can_roll_back(self):
+        candidate = self.prepare_upgrade()
+        self.env["FAIL_UP"] = "1"
+        self.assertNotEqual(self.upgrade(candidate).returncode, 0)
+        self.assertTrue((self.path / ".agentjam-active").exists())
+        self.assertEqual(self.rollback().returncode, 0)
+        self.assertEqual((self.path / ".agentjam-active").read_text().strip(), "base")
+
+    def test_reject_changed_compose_and_concurrent_operation(self):
+        candidate = self.prepare_upgrade()
+        (candidate / "compose.yaml").write_text("services: {changed: {}}\n")
+        self.assertNotEqual(self.upgrade(candidate).returncode, 0)
+        self.assertNotIn("base stop", (self.path / "calls").read_text())
+        (self.path / ".agentjam-lock").mkdir()
+        self.assertNotEqual(self.run_launcher().returncode, 0)
 
 if __name__ == "__main__":
     unittest.main()
