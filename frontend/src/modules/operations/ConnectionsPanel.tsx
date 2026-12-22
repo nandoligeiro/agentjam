@@ -9,7 +9,7 @@ export type WorkerPresence={observed_at:number;workers:{provider:string;status:s
 
 export function connectionGuidance(config:ConnectionConfiguration){
   if(config.profile==="observe")return "Observe mode blocks all provider inference. Use an authorized read-only tool workflow.";
-  if(config.provider==="mock"&&config.posture==="restricted")return "This restricted preview runs simulations only. Real online providers require a separately approved deployment; the preview cannot enable them.";
+  if(config.provider==="mock"&&config.posture==="restricted")return "The current provider is simulated. The restricted Docker preview cannot enable real online providers; they require a separately approved deployment.";
   if(config.provider==="mock")return "Simulated results only. An operator must configure an approved ACP deployment and per-agent policy before real inference.";
   if(config.provider==="acp")return "ACP is configured, but connectivity, provider identity and isolation have not been verified by this screen.";
   return "Provider capability is unknown. Ask the deployment operator to verify configuration.";
@@ -59,7 +59,7 @@ export function ConnectionsPanel({agent,onTasks}:{agent?:Agent;onTasks:()=>void}
         {workers&&<small>Snapshot: {new Date(workers.observed_at*1000).toLocaleTimeString()}</small>}
       </article>
       <article className="runtime-item connection-card"><h3>Agent execution policy</h3>
-        {!agent?<p>Create or select an agent to inspect its effective API policy.</p>:<><p>{agent.name}</p>{policy?<PolicySummary policy={policy}/>:<Status>Policy unavailable</Status>}<button onClick={onTasks}>Open agent tasks</button></>}
+        {!agent?<p>Create or select an agent to inspect its effective API policy.</p>:<><p>{agent.name}</p>{policy?<><small>{policy.provider} · {policy.profile} · {policy.capability}</small><PolicySummary policy={policy}/></>:<Status>Policy unavailable</Status>}<button onClick={onTasks}>Open agent tasks</button></>}
       </article>
       <article className="runtime-item connection-card"><h3>Deterministic integrations</h3>
         <Status tone={configuration?.posture==="restricted"?"warning":"neutral"}>{configuration?.posture==="restricted"?"Restricted deployment":"Connection not verified"}</Status>
