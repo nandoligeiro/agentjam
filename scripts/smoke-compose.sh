@@ -5,6 +5,8 @@ export AGENTJAM_WEB_IMAGE=agentjam-web:preview
 export AGENTJAM_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export COMPOSE_PROJECT_NAME="agentjam-smoke-$$"
 compose() { docker compose -f deploy/compose/compose.yaml "$@"; }
+backup_file=
+restore_volume=
 cleanup() {
     status=$?
     trap - EXIT
@@ -13,6 +15,8 @@ cleanup() {
         compose logs --no-color --tail=60 worker web || true
     fi
     compose down -v --remove-orphans >/dev/null 2>&1 || true
+    if [ -n "$restore_volume" ]; then docker volume rm "$restore_volume" >/dev/null 2>&1 || true; fi
+    if [ -n "$backup_file" ]; then rm -f "$backup_file"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -43,6 +47,39 @@ else:
     raise AssertionError("worker did not process job")
 PY
 compose stop
+# Real-daemon check of the offline copy primitive used by the managed launcher.
+source_volume=$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/data") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$(compose ps -aq api)")
+test -n "$source_volume"
+test -z "$(docker ps -q --filter "volume=$source_volume")"
+restore_volume="$COMPOSE_PROJECT_NAME-restore"
+docker volume create "$restore_volume" >/dev/null
+backup_file=$(mktemp)
+maintenance() {
+    docker run --rm -i --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --pids-limit 64 --memory 512m --cpus 1 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=1024m,mode=1777 \
+        --mount "type=volume,source=$1,target=/data$2" agentjam:preview python -c "$3"
+}
+maintenance "$source_volume" "" '
+from pathlib import Path
+from agentjam.adapters.backup import backup_database
+import shutil, sys
+p = Path("/tmp/backup.db")
+backup_database(Path("/data/agentjam.db"), p)
+with p.open("rb") as f:
+    shutil.copyfileobj(f, sys.stdout.buffer)
+' > "$backup_file"
+test -s "$backup_file"
+maintenance "$restore_volume" "" '
+from pathlib import Path
+from agentjam.adapters.backup import restore_database
+import shutil, sys, sqlite3
+p = Path("/tmp/backup.db")
+with p.open("xb") as f:
+    shutil.copyfileobj(sys.stdin.buffer, f)
+restore_database(p, Path("/data/agentjam.db"))
+with sqlite3.connect("file:/data/agentjam.db?mode=ro", uri=True) as db:
+    assert db.execute("SELECT count(*) FROM agents WHERE name=?", ("Compose smoke",)).fetchone()[0] == 1
+' < "$backup_file"
 compose up -d --wait --wait-timeout 120
 python3 - <<'PY'
 import os,json,urllib.request
