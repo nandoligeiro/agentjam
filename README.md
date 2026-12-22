@@ -33,6 +33,10 @@ npm run dev
 
 Open http://127.0.0.1:5173 and unlock with the configured operator token. An empty workspace opens guided agent creation. Create an agent by naming its purpose, then explicitly run a task. In mock mode, optional synthetic examples fill the form and task prompt without executing anything automatically. Existing workspaces continue to open Operations; the provider and governance controls are unchanged. The timeline displays persisted independent task results, not conversational context. Mock remains the default. Node.js 22 recommended. Run `npm test` and `npm run build` for checks. Development and preview are loopback-only; do not expose the local API or UI.
 
+## Policy-aware Tasks
+
+Tasks loads the selected agent's effective provider policy before offering a single primary action: run, request approval, or blocked. An approval request can be reviewed and explicitly approved, then executed once within the agent's task view. Exact effective context and digest checks stay on the server. Unconfirmed mutation outcomes require reconciliation in Operations; the UI does not auto-retry. Operations retains the workspace-wide approval queue. See [ADR 0043](docs/adr/0043-policy-aware-tasks.md).
+
 ## Connections
 
 Open Connections to inspect the effective API provider, execution profile and posture, recent worker presence, and the selected agent’s provider policy. The authenticated read-only `GET /agents/{agent_id}/execution-policy` endpoint reports the policy decision without invoking a provider. A policy allowance is not proof of connectivity or successful admission. Real integration setup remains an explicit approved deployment responsibility; the restricted Docker preview stays mock-only. See [ADR 0041](docs/adr/0041-connection-readiness.md).

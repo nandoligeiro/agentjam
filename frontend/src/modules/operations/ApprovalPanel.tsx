@@ -1,29 +1,28 @@
 import {useState} from "react";
-import {request,errorMessage} from "../../shared/api";
+import {errorMessage} from "../../shared/api";
+import {reviewApproval,decideApproval,executeApproval,type Approval,type ApprovalReview} from "../governance/api";
+export type {Approval} from "../governance/api";
 import {Status} from "../../shared/ui/Status";
-export type Approval={id:string;agent_id:string;capability:string;policy_version:string;status:string;created_at:number;expires_at:number};
-type Review=Approval&{agent_name:string;instructions:string;effective_prompt:string;digest:string};
 export function ApprovalPanel({approvals,names,onChanged}:{approvals:Approval[];names:Map<string,string>;onChanged:()=>void}){
- const [review,setReview]=useState<Review|null>(null);
+ const [review,setReview]=useState<ApprovalReview|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
- const base="/governance/approvals/";
  async function inspect(id:string){
    setBusy(true);setMessage("");setReview(null);
-   try{setReview(await request<Review>(base+id+"/review"));}
+   try{setReview(await reviewApproval(id));}
    catch(e){setMessage(errorMessage(e));}finally{setBusy(false);}
  }
  async function decide(approve:boolean){
    if(!review)return;
    setBusy(true);setMessage("");
    try{
-     await request(base+review.id+"/decision",{method:"POST",body:JSON.stringify({approve,digest:review.digest})});
+     await decideApproval(review.id,approve,review.digest);
      setReview(null);setMessage(approve?"Approved. Execution is a separate action.":"Rejected.");onChanged();
    }catch(e){setMessage(errorMessage(e));}finally{setBusy(false);}
  }
  async function execute(id:string){
    setBusy(true);setMessage("");
-   try{await request(base+id+"/execute",{method:"POST"});setMessage("Task completed. See agent task history.");}
+   try{await executeApproval(id);setMessage("Task completed. See agent task history.");}
    catch(e){setMessage(errorMessage(e));}finally{setBusy(false);onChanged();}
  }
  return <section aria-label="Human approvals"><h3>Human approvals</h3>
