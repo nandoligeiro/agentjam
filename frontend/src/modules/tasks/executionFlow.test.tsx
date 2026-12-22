@@ -49,6 +49,10 @@ describe("inline approvals",()=>{
     expect(html).toContain("Execute once");
     expect(html).not.toContain("Approve once");
     expect(render({kind:"approved",approval,review},true)).toMatch(/disabled=""[^>]*>Execute once/);
+    const unavailable=renderToStaticMarkup(<InlineApprovalCard state={{kind:"approved",approval,review}} busy={false} policyValid={false} {...callbacks}/>);
+    expect(unavailable).toContain("Current policy is unavailable");
+    expect(unavailable).toMatch(/disabled=""[^>]*>Execute once/);
+    expect(approvalActions({kind:"approved",approval,review:{...review,agent_id:"wrong"}}).execute).toBe(false);
   });
   it("requires reconciliation rather than retrying uncertain mutations",()=>{
     const html=render({kind:"uncertain",message:"Execution outcome could not be confirmed"});
