@@ -33,6 +33,10 @@ npm run dev
 
 Open http://127.0.0.1:5173 and unlock with the configured operator token. An empty workspace opens guided agent creation. Create an agent by naming its purpose, then explicitly run a task. In mock mode, optional synthetic examples fill the form and task prompt without executing anything automatically. Existing workspaces continue to open Operations; the provider and governance controls are unchanged. The timeline displays persisted independent task results, not conversational context. Mock remains the default. Node.js 22 recommended. Run `npm test` and `npm run build` for checks. Development and preview are loopback-only; do not expose the local API or UI.
 
+## Agent catalog
+
+Choose a provider-neutral template in the guided creation screen, review and edit its name and instructions, then explicitly create the agent. Templates never grant permissions, install skills, configure tools, schedule jobs or execute tasks. Trusted downstream distributions may replace the community catalog using optional `spec.agent_templates` (omit for the built-in catalog; use `[]` to disable). See the [agent catalog guide](docs/enterprise/AGENT_CATALOG.md).
+
 ## Policy-aware Tasks
 
 Tasks loads the selected agent's effective provider policy before offering a single primary action: run, request approval, or blocked. An approval request can be reviewed and explicitly approved, then executed once within the agent's task view. Exact effective context and digest checks stay on the server. Unconfirmed mutation outcomes require reconciliation in Operations; the UI does not auto-retry. Operations retains the workspace-wide approval queue. See [ADR 0043](docs/adr/0043-policy-aware-tasks.md).
