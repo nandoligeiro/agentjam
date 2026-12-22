@@ -1,5 +1,6 @@
 # Explicit isolated manual inference pilot. Never use with a sensitive workspace.
 # Invoke with -p agentjam-http-pilot and a separate env file. Do not reuse the preview project.
+name: agentjam-http-pilot
 services:
   api:
     environment:
