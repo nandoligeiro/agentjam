@@ -19,7 +19,7 @@ export function connectionGuidance(config:ConnectionConfiguration){
 
 export function PolicySummary({policy}:{policy:AgentPolicy}){
   if(policy.decision==="allow")return <><Status tone="success">Policy allows execution</Status><p>Admission is still subject to budget, audit, context and provider checks.</p></>;
-  if(policy.decision==="require_approval")return <><Status tone="warning">Approval required</Status><p>In Tasks, request approval; review and execute it once in Operations → Human approvals. Background execution remains blocked.</p></>;
+  if(policy.decision==="require_approval")return <><Status tone="warning">Approval required</Status><p>In Tasks, request approval, review the exact input, approve and execute once. Operations retains all requests. Background execution remains blocked.</p></>;
   if(policy.decision==="deny")return <><Status tone="danger">Execution blocked</Status><p>Ask the deployment operator to review the effective profile and per-agent policy. Changing instructions cannot grant permissions.</p></>;
   return <><Status tone="neutral">Policy unknown</Status><p>Ask the deployment operator to verify the policy.</p></>;
 }
