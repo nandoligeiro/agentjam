@@ -37,6 +37,10 @@ Open http://127.0.0.1:5173 and unlock with the configured operator token. An emp
 
 Open Connections to inspect the effective API provider, execution profile and posture, recent worker presence, and the selected agent’s provider policy. The authenticated read-only `GET /agents/{agent_id}/execution-policy` endpoint reports the policy decision without invoking a provider. A policy allowance is not proof of connectivity or successful admission. Real integration setup remains an explicit approved deployment responsibility; the restricted Docker preview stays mock-only. See [ADR 0041](docs/adr/0041-connection-readiness.md).
 
+## HTTPS text provider pilot (manual, isolated only)
+
+An opt-in text-only HTTPS adapter enables manually authorized non-simulated inference with an approved fixed endpoint/model, workload-bound credential and explicit per-agent policy. It cannot run background tasks or tools and is prohibited in restricted posture. The standard Docker preview remains mock-only. See the [separate Docker pilot guide](docs/enterprise/HTTP_PROVIDER_PILOT.md) and [ADR 0042](docs/adr/0042-manual-https-provider.md). No real vendor compatibility or production readiness claim is made.
+
 ## Workspace design system
 
 Black and graphite surfaces, orange community accent and distribution-aware colors, semantic execution states, searchable agents, and an optional agent inspector. The frontend uses locally available fonts and reusable UI primitives without external font requests. See [ADR 0007](docs/adr/0007-workspace-design-system.md).
