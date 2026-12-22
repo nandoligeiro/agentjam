@@ -8,7 +8,7 @@ Early walking skeleton: persistent agents and task history, manual execution thr
 
 ## Container distribution (developer preview)
 
-For the complete local workspace without cloning the repository, see the [Docker Compose quickstart](docs/enterprise/QUICKSTART.md). Download the digest-pinned quickstart artifact from a successful GHCR preview run. On macOS/Linux, extract it and run `sh agentjam.sh` to check prerequisites, generate the local credential and start the workspace. See the quickstart for token retrieval, diagnostics and the manual fallback. Simulation only.
+For the complete local workspace without cloning the repository, see the [Docker Compose quickstart](docs/enterprise/QUICKSTART.md). Download the digest-pinned quickstart artifact from a successful GHCR preview run. On macOS/Linux, extract it and run `sh agentjam.sh` to check prerequisites, generate the local credential and start the workspace. See the quickstart for token retrieval, diagnostics, guided digest-pinned upgrade with isolated SQLite copy and explicit rollback, and the manual fallback. Simulation only.
 
 The [GHCR preview workflow](.github/workflows/ghcr-preview.yml) validates and publishes the backend and restricted Helm OCI chart from main only. See the [GHCR installation guide](docs/enterprise/GHCR_PREVIEW.md) for actual version/digest retrieval, package visibility and limitations. No production release is implied.
 
