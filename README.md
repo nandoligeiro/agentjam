@@ -55,7 +55,7 @@ Black and graphite surfaces, orange community accent and distribution-aware colo
 
 ## Operations overview
 
-The default workspace view aggregates persisted background jobs and schedules across agents and the latest 100 independent tool observations. It works without selecting an agent, refreshes every 10 seconds and reports failed refreshes. Counts reflect returned records, not worker liveness or service health. No inference is invoked by the dashboard. Tracing, cost metrics, heartbeats and autonomous escalation remain future work. Existing agent tabs remain available.
+The default workspace view aggregates persisted background jobs and schedules across agents and the latest 100 independent tool observations. It works without selecting an agent, refreshes every 10 seconds and reports failed refreshes. Counts reflect returned records, not worker liveness or service health. No inference is invoked by the dashboard. Tracing, cost metrics, heartbeats and autonomous escalation remain future work. Select **Agents** to open the selected agent’s Tasks, Automation, Skills & memory, Goals and Team views. Workspace-wide Operations, Connections and Administration remain available independently. Connections retains the sidebar selection for agent policy inspection.
 
 ## Always-on runtime (experimental)
 
@@ -65,7 +65,7 @@ Start the API and frontend as above. In a third terminal, from the same project 
 uv run python -m agentjam.worker
 ```
 
-Use the Runtime tab to queue a task immediately (delay 0) or later, or create a recurring interval schedule (minimum 60 seconds). The API and worker must use the same database and provider configuration. Worker defaults to mock. Keep exactly one worker; the synchronous Tasks API is independent and can overlap. Closing the browser does not stop the worker. Use an approved OS supervisor for startup/restart if needed; not provided here.
+Use the Automation tab (runtime) to queue a task immediately (delay 0) or later, or create a recurring interval schedule (minimum 60 seconds). The API and worker must use the same database and provider configuration. Worker defaults to mock. Keep exactly one worker; the synchronous Tasks API is independent and can overlap. Closing the browser does not stop the worker. Use an approved OS supervisor for startup/restart if needed; not provided here.
 
 Missed intervals coalesce into one pending run, queued jobs persist, and expired running jobs become interrupted without automatic retry. Disabling schedules does not cancel queued jobs. No cron, event triggers, cancellation or process fencing yet. For safety, do not run real ACP outside a disposable test environment. Background ACP additionally requires AGENTJAM_ALLOW_BACKGROUND_ACP=true. See [ADR 0003](docs/adr/0003-always-on-runtime.md).
 
@@ -77,7 +77,7 @@ Configure trusted local skill repositories before starting both API and worker:
 export AGENTJAM_SKILLS_PATHS=/absolute/path/to/skills
 ```
 
-Multiple roots use the OS path separator (colon on POSIX, semicolon on Windows). Keep root order identical for API and worker. Select up to eight discovered SKILL.md files and add memory notes in the Context tab. Both manual and background execution use selected skills and ten most recent notes at execution time. Context budget is 48,000 serialized characters. Missing skills or oversized context fail closed. No automatic learning or script execution. Never store secrets; configured provider may receive context and previous results may retain it. See [ADR 0004](docs/adr/0004-skills-memory.md).
+Multiple roots use the OS path separator (colon on POSIX, semicolon on Windows). Keep root order identical for API and worker. Select up to eight discovered SKILL.md files and add memory notes in the Skills & memory tab (context). Both manual and background execution use selected skills and ten most recent notes at execution time. Context budget is 48,000 serialized characters. Missing skills or oversized context fail closed. No automatic learning or script execution. Never store secrets; configured provider may receive context and previous results may retain it. See [ADR 0004](docs/adr/0004-skills-memory.md).
 
 ## Execution policy (experimental)
 
