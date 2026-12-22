@@ -12,7 +12,7 @@ class GoalInput(BaseModel):
     success_criteria: str = Field(min_length=1,max_length=4000)
     steps: list[StepInput] = Field(min_length=1,max_length=10)
 
-def goals_router(service: Goals):
+def goals_router(service: Goals, *, allow_background: bool = True):
     router=APIRouter(prefix="/agents/{agent_id}/goals")
 
     def verify(agent_id):
@@ -27,9 +27,14 @@ def goals_router(service: Goals):
         except ValueError as exc:
             raise HTTPException(409,str(exc)) from None
 
+    def require_background():
+        if not allow_background:
+            raise HTTPException(409, "Provider supports manual tasks only")
+
     @router.post("",status_code=201)
     def create(agent_id: str,data: GoalInput):
         verify(agent_id)
+        require_background()
         return invoke(service.create,agent_id,data.objective,data.success_criteria,
                       tuple(PlanStep(s.agent_id,s.prompt) for s in data.steps),time.time())
 
@@ -40,6 +45,7 @@ def goals_router(service: Goals):
 
     @router.post("/{goal_id}/start")
     def start(agent_id: str,goal_id: str):
+        require_background()
         return invoke(service.repository.start,agent_id,goal_id,time.time())
 
     @router.post("/{goal_id}/stop")
