@@ -10,7 +10,7 @@ from agentjam.modules.governance.profiles import ExecutionProfile
 def configured_profile():
     return ExecutionProfile(os.getenv("AGENTJAM_EXECUTION_PROFILE","assisted"))
 
-CAPABILITIES = frozenset({"provider.mock.execute", "provider.acp.execute"})
+CAPABILITIES = frozenset({"provider.mock.execute", "provider.acp.execute", "provider.http.execute"})
 
 def _unique_object(pairs):
     result = {}

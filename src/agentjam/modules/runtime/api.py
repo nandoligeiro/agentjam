@@ -16,21 +16,27 @@ class ScheduleInput(BaseModel):
     prompt: str = Field(min_length=1,max_length=20000)
     interval_seconds: int = Field(ge=60,le=2592000)
 
-def runtime_router(runtime: Runtime):
+def runtime_router(runtime: Runtime, *, allow_background: bool = True):
     router = APIRouter(prefix="/agents/{agent_id}")
 
     def verify(agent_id):
         if runtime.agents.get_agent(agent_id) is None:
             raise HTTPException(404,"Agent not found")
 
+    def require_background():
+        if not allow_background:
+            raise HTTPException(409, "Provider supports manual tasks only")
+
     @router.post("/jobs", status_code=202)
     def enqueue(agent_id: str, data: JobInput, request: Request):
         verify(agent_id)
+        require_background()
         return runtime.enqueue(agent_id,data.prompt,time.time()+data.delay_seconds,request.state.principal.actor_id)
 
     @router.post("/events", status_code=202)
     def event(agent_id: str, data: EventInput):
         verify(agent_id)
+        require_background()
         try:
             job_id,created=runtime.enqueue_event(agent_id,data.prompt,data.source,data.event_id,time.time())
         except ValueError:
@@ -79,6 +85,7 @@ def runtime_router(runtime: Runtime):
     @router.post("/schedules", status_code=201)
     def schedule(agent_id: str, data: ScheduleInput):
         verify(agent_id)
+        require_background()
         return runtime.schedule(agent_id,data.prompt,data.interval_seconds,time.time())
 
     @router.get("/schedules")

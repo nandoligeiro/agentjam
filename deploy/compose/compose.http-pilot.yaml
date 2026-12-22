@@ -1,0 +1,20 @@
+# Explicit isolated manual inference pilot. Never use with a sensitive workspace.
+# Invoke with -p agentjam-http-pilot and a separate env file. Do not reuse the preview project.
+name: agentjam-http-pilot
+services:
+  api:
+    environment:
+      AGENTJAM_PROVIDER: http
+      AGENTJAM_EXECUTION_PROFILE: assisted
+      AGENTJAM_SECURITY_POSTURE: development
+      AGENTJAM_ENABLE_HTTP_PROVIDER: "true"
+      AGENTJAM_HTTP_ENDPOINT: ${AGENTJAM_HTTP_ENDPOINT:?Set the approved HTTPS endpoint}
+      AGENTJAM_HTTP_MODEL: ${AGENTJAM_HTTP_MODEL:?Set the approved model}
+      AGENTJAM_SECRET_HTTP_TOKEN: ${AGENTJAM_SECRET_HTTP_TOKEN:?Supply a dedicated pilot credential}
+      AGENTJAM_CREDENTIAL_BINDINGS: '[{"provider":"environment","reference":"AGENTJAM_SECRET_HTTP_TOKEN","role":"api","workload":"agentjam-api","purpose":"provider.http"}]'
+      AGENTJAM_EXECUTION_POLICY: ${AGENTJAM_EXECUTION_POLICY:?Set the explicit pilot policy (empty agents map initially)}
+  worker:
+    # A text-only HTTP provider is not approved for background work.
+    profiles: ["unsupported-http-worker"]
+    environment:
+      AGENTJAM_PROVIDER: http

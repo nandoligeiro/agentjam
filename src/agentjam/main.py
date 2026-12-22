@@ -82,7 +82,7 @@ def create_app(path: str | None = None):
 
     telemetry=configured_telemetry("api")
     app.add_middleware(HttpTelemetry,telemetry=telemetry)
-    provider_name, raw_provider = configured_provider(distribution)
+    provider_name, raw_provider = configured_provider(distribution, credentials=credentials)
     context, provider = configured_context(store, raw_provider, distribution)
     audit = SQLiteAuditStore(store)
     budget = configured_budget(store)
@@ -92,7 +92,8 @@ def create_app(path: str | None = None):
     app.include_router(context_router(store, context))
     service = TaskService(store, store, provider)
     runtime_store=SQLiteRuntimeStore(store)
-    app.include_router(runtime_router(Runtime(store, runtime_store, provider)))
+    background_enabled = provider_name != "http"
+    app.include_router(runtime_router(Runtime(store, runtime_store, provider), allow_background=background_enabled))
 
     @app.get("/operations/configuration")
     def operational_configuration():
@@ -118,8 +119,8 @@ def create_app(path: str | None = None):
     @app.get("/runtime/metrics")
     def runtime_metrics():
         return runtime_store.metrics(time.time())
-    app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store))))
-    app.include_router(goals_router(Goals(store,SQLiteGoalStore(store))))
+    app.include_router(orchestration_router(Orchestration(store, SQLiteDelegationStore(store)), allow_background=background_enabled))
+    app.include_router(goals_router(Goals(store,SQLiteGoalStore(store)), allow_background=background_enabled))
 
     app.include_router(tools_router(SQLiteObservationStore(store),SQLiteToolAuditStore(store)))
 

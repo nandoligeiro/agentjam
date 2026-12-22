@@ -10,7 +10,7 @@ class ExecutionProfile(str,Enum):
         if self is ExecutionProfile.OBSERVE:
             return False
         return capability=="provider.mock.execute" or (
-            self is ExecutionProfile.ASSISTED and capability=="provider.acp.execute")
+            self is ExecutionProfile.ASSISTED and capability in {"provider.acp.execute", "provider.http.execute"})
 
     def permits_tool(self, *, simulated: bool, read_only: bool) -> bool:
         return read_only and (simulated or self is not ExecutionProfile.SIMULATION)

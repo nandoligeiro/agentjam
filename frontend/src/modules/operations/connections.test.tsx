@@ -10,6 +10,11 @@ describe("connections guidance",()=>{
   it("does not confuse ACP configuration with verified connectivity",()=>{
     expect(connectionGuidance({provider:"acp",profile:"assisted",posture:"development"})).toContain("have not been verified");
   });
+  it("describes HTTPS inference as manual and unverified",()=>{
+    const text=connectionGuidance({provider:"http",profile:"assisted",posture:"development"});
+    expect(text).toContain("manual tasks only");
+    expect(text).toContain("Remote connectivity has not been verified");
+  });
   it("prioritizes observe mode over provider configuration",()=>{
     expect(connectionGuidance({provider:"acp",profile:"observe",posture:"development"})).toContain("blocks all provider inference");
   });

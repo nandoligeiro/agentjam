@@ -11,6 +11,7 @@ export function connectionGuidance(config:ConnectionConfiguration){
   if(config.profile==="observe")return "Observe mode blocks all provider inference. Use an authorized read-only tool workflow.";
   if(config.provider==="mock"&&config.posture==="restricted")return "The current provider is simulated. The restricted Docker preview cannot enable real online providers; they require a separately approved deployment.";
   if(config.provider==="mock")return "Simulated results only. An operator must configure an approved ACP deployment and per-agent policy before real inference.";
+  if(config.provider==="http")return "HTTPS text inference is configured for manual tasks only. Remote connectivity has not been verified; prompts and selected context are sent to the approved endpoint.";
   if(config.provider==="acp")return "ACP is configured, but connectivity, provider identity and isolation have not been verified by this screen.";
   return "Provider capability is unknown. Ask the deployment operator to verify configuration.";
 }
@@ -51,15 +52,15 @@ export function ConnectionsPanel({agent,onTasks}:{agent?:Agent;onTasks:()=>void}
     {errors.length>0&&<div className="error" role="alert">{errors.map(error=><p key={error}>{error}</p>)}</div>}
     <div className="connection-grid">
       <article className="runtime-item connection-card"><h3>AI provider</h3>
-        {configuration?<><Status tone={configuration.provider==="mock"?"warning":"info"}>{configuration.provider==="mock"?"Simulation":configuration.provider==="acp"?"ACP configured":"Unknown provider"}</Status><p>{connectionGuidance(configuration)}</p><dl className="enterprise-details"><div><dt>Execution profile</dt><dd>{configuration.profile}</dd></div><div><dt>Security posture</dt><dd>{configuration.posture}</dd></div></dl></>:<p>Configuration unavailable.</p>}
+        {configuration?<><Status tone={configuration.provider==="mock"?"warning":"info"}>{configuration.provider==="mock"?"Simulation":configuration.provider==="acp"?"ACP configured":configuration.provider==="http"?"HTTPS text pilot":"Unknown provider"}</Status><p>{connectionGuidance(configuration)}</p><dl className="enterprise-details"><div><dt>Execution profile</dt><dd>{configuration.profile}</dd></div><div><dt>Security posture</dt><dd>{configuration.posture}</dd></div></dl></>:<p>Configuration unavailable.</p>}
       </article>
       <article className="runtime-item connection-card"><h3>Background execution</h3>
-        {matching===null?<Status>Presence unknown</Status>:matching===0?<Status tone="warning">No matching online worker reported</Status>:<Status tone="info">{matching} matching worker{matching===1?"":"s"} reported online</Status>}
-        <p>Recent worker heartbeats only; not proof of provider connectivity or policy parity. Refresh to check again.</p>
+        {configuration?.provider==="http"?<Status tone="neutral">Manual tasks only</Status>:matching===null?<Status>Presence unknown</Status>:matching===0?<Status tone="warning">No matching online worker reported</Status>:<Status tone="info">{matching} matching worker{matching===1?"":"s"} reported online</Status>}
+        <p>{configuration?.provider==="http"?"Background jobs, schedules, delegation and goal starts are disabled in this pilot.":"Recent worker heartbeats only; not proof of provider connectivity or policy parity. Refresh to check again."}</p>
         {workers&&<small>Snapshot: {new Date(workers.observed_at*1000).toLocaleTimeString()}</small>}
       </article>
       <article className="runtime-item connection-card"><h3>Agent execution policy</h3>
-        {!agent?<p>Create or select an agent to inspect its effective API policy.</p>:<><p>{agent.name}</p>{policy?<><small>{policy.provider} · {policy.profile} · {policy.capability}</small><PolicySummary policy={policy}/></>:<Status>Policy unavailable</Status>}<button onClick={onTasks}>Open agent tasks</button></>}
+        {!agent?<p>Create or select an agent to inspect its effective API policy.</p>:<><p>{agent.name}</p>{policy?<><small>{policy.provider} · {policy.profile} · {policy.capability}</small><PolicySummary policy={policy}/></>:<Status>Policy unavailable</Status>}<button onClick={onTasks}>Open agent tasks</button>{configuration?.provider==="http"&&<details className="connection-details"><summary>Example approval policy for this agent</summary><p>For a trusted deployment operator. Merge this entry into the existing policy rather than replacing other agents. Restart the isolated pilot after review.</p><label>Policy JSON<textarea readOnly rows={5} value={JSON.stringify({agents:{[agent.id]:{"provider.http.execute":"require_approval"}}},null,2)}/></label></details>}</>}
       </article>
       <article className="runtime-item connection-card"><h3>Deterministic integrations</h3>
         <Status tone={configuration?.posture==="restricted"?"warning":"neutral"}>{configuration?.posture==="restricted"?"Restricted deployment":"Connection not verified"}</Status>
@@ -67,6 +68,6 @@ export function ConnectionsPanel({agent,onTasks}:{agent?:Agent;onTasks:()=>void}
         <p>Tool-worker configuration and connectivity are not attested by the API. Operations shows historical observations, not live connection status.</p>
       </article>
     </div>
-    <details className="connection-details"><summary>Setup and security prerequisites</summary><ul><li>Use the restricted Docker Compose preview for synthetic data.</li><li>Have an authorized deployment operator evaluate the documented ACP or read-only tool pilot on an isolated environment.</li><li>Configure least-privilege credentials, expected integration identity, an explicit execution policy and approved workload boundaries outside this UI.</li><li>Verify provider compatibility, containment and cleanup before any real workload. Do not connect sensitive systems to the preview.</li></ul><p>See the project README and enterprise release gates. No credentials, enable switches or remote test calls are exposed here.</p></details>
+    <details className="connection-details"><summary>Setup and security prerequisites</summary><ul><li>Use the restricted Docker Compose preview for synthetic data.</li><li>Have an authorized deployment operator evaluate the documented HTTPS text, ACP or read-only tool pilot on an isolated environment.</li><li>Configure least-privilege credentials, expected integration identity, an explicit execution policy and approved workload boundaries outside this UI.</li><li>Verify provider compatibility, containment and cleanup before any real workload. Do not connect sensitive systems to the preview.</li></ul><p>See the <a href="https://github.com/nandoligeiro/agentjam/blob/main/docs/enterprise/HTTP_PROVIDER_PILOT.md" target="_blank" rel="noreferrer">HTTPS text provider pilot guide</a> and enterprise release gates. No credentials, enable switches or remote test calls are exposed here.</p></details>
   </section>
 }
