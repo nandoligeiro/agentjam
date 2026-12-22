@@ -158,6 +158,15 @@ def create_app(path: str | None = None):
     def agents():
         return store.list_agents()
 
+    @app.get("/agents/{agent_id}/execution-policy")
+    def agent_execution_policy(agent_id: str):
+        """A policy snapshot only; never invoke the provider or reserve budget."""
+        if not store.get_agent(agent_id):
+            raise HTTPException(404, "Agent not found")
+        return {"provider":provider_name,"capability":provider.capability,
+                "profile":provider.policy.profile.value,
+                "decision":provider.policy.decide(agent_id, provider.capability).value}
+
     @app.post("/agents/{agent_id}/tasks", status_code=201)
     def run_task(agent_id: str, data: TaskInput):
         try:
