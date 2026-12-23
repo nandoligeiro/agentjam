@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 — developer preview
+
+- Add the AgentJam black/orange AJ favicon to the browser tab (#70), including the unlock screen.
+- Validate the icon link, SVG response type and XML in the Compose smoke test.
+- Synchronize backend package/API, frontend and Helm versions. No application data migration or configuration change is required.
+
+Developer preview only; installation and upgrade instructions and restrictions from 0.3.0 continue to apply.
+
 ## 0.3.0 — developer preview
 
 ### Experience-first workspace
