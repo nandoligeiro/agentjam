@@ -22,9 +22,15 @@ cleanup() {
 trap cleanup EXIT
 compose up -d --wait --wait-timeout 120
 python3 - <<'PY'
-import os,json,time,urllib.request,urllib.error
+import os,json,time,urllib.request,urllib.error,xml.etree.ElementTree as ET
 base="http://127.0.0.1:5173"
-assert b"AgentJam" in urllib.request.urlopen(base,timeout=5).read()
+with urllib.request.urlopen(base,timeout=5) as response:
+    html=response.read()
+    assert b"AgentJam" in html
+    assert b'rel="icon"' in html and b'href="/favicon.svg"' in html
+with urllib.request.urlopen(base+"/favicon.svg",timeout=5) as response:
+    assert response.headers.get_content_type()=="image/svg+xml"
+    assert ET.fromstring(response.read()).tag=="{http://www.w3.org/2000/svg}svg"
 try:
     urllib.request.urlopen(base+"/api/health",timeout=5)
 except urllib.error.HTTPError as e:
