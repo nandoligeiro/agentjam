@@ -56,7 +56,7 @@ class TaskInput(BaseModel):
 def create_app(path: str | None = None):
     workload=configured_workload("api")
     distribution = configured_distribution()
-    app = FastAPI(title=distribution.spec.branding.name, version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title=distribution.spec.branding.name, version="0.3.1", docs_url=None, redoc_url=None, openapi_url=None)
     store = SQLiteStore(path or os.getenv("AGENTJAM_DB", "agentjam.db"))
     actor_audit=SQLiteActorAudit(store)
     credentials=configured_credentials(workload)
